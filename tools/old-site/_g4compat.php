@@ -26,8 +26,13 @@ function g4c_deny($why)
         http_response_code(403);
         header('Content-Type: text/html; charset=UTF-8');
     }
+    // 옛 코드는 회원전용 글을 열면 로그인 화면으로 보낸다 → 왜 볼 수 없는지 안내한다
+    $members_only = strpos($why, 'script login') === 0
+        ? '옛날에 <b>회원만 볼 수 있던 글</b>은 연락처 등 개인정보 보호를 위해 보관본에서 공개하지 않습니다.<br>'
+        : '';
     echo '<!doctype html><meta charset="utf-8"><title>열람 전용</title>'
         . '<p style="font:16px/1.6 sans-serif;margin:3em auto;max-width:32em">'
+        . $members_only
         . '옛 홈페이지는 <b>열람 전용</b> 보관본입니다. 글쓰기·로그인·회원 기능은 사용할 수 없습니다.<br>'
         . '<a href="javascript:history.back()">뒤로</a> · <a href="/">현재 성산회 홈페이지</a></p>';
     error_log('[g4c] denied: ' . $why);

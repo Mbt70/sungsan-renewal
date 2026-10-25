@@ -21,12 +21,13 @@ dotenv.config({ path: '.env.local.env' });
 //   code          output/old-site/www 업로드(첨부 제외)
 //   data          옛 첨부(data/file, data/cheditor) 업로드 — 약 2.2GB, 운영(prod)에만
 //   db            output/old-site/db/old-site.sql 을 같은 DB 의 g4_* 테이블로 가져오기
+//   public        누구나 열람(비밀번호 없음, 현재 운영 방식) — 회원전용 글은 옛 권한대로 제목만
 //   auth          /old 전체 공용 비밀번호 잠금(.htaccess + 웹루트 밖 .htpasswd-old)
-//   verify        잠금(401)·로그인 후 첫 화면(200) 확인
+//   verify        공개/잠금 상태와 첫 화면 확인
 
 const [target, ...steps] = process.argv.slice(2);
 if (!['prod', 'staging'].includes(target) || !steps.length) {
-  console.error('사용법: node tools/old-site/deploy.mjs <prod|staging> <info|archive-move|code|data|db|auth|verify ...>');
+  console.error('사용법: node tools/old-site/deploy.mjs <prod|staging> <info|archive-move|code|data|db|public|auth|verify ...>');
   process.exit(1);
 }
 
@@ -97,12 +98,15 @@ if ($a === 'import') {
   $fh = fopen($file, 'rb');
   $buf = ''; $ok = 0; $err = array();
   while (($line = fgets($fh)) !== false) {
+    if (strncmp($line, '/*M!999999', 10) === 0) continue; // mariadb-dump 의 샌드박스 표시 줄(문장 아님)
     $buf .= $line;
     if (substr(rtrim($line, "\\r\\n"), -1) !== ';') continue;
     $q = trim($buf); $buf = '';
     if ($q === '' || strncmp($q, '--', 2) === 0) continue;
     // 안전장치: 옛 테이블(g4_*, ZOTTA_POPUP)만 건드린다
-    if (preg_match('/^(DROP TABLE|CREATE TABLE|INSERT INTO|ALTER TABLE|LOCK|UNLOCK)/i', $q) && !preg_match('/^(DROP TABLE IF EXISTS|CREATE TABLE|INSERT INTO|ALTER TABLE)\\s+\`?(g4_[a-z0-9_]+|ZOTTA_POPUP)\`?/i', $q) && !preg_match('/^(LOCK|UNLOCK)/i', $q)) {
+    // (허용 목록: 옛 테이블 대상 DROP/CREATE/INSERT/ALTER, 덤프의 /*! SET … */ 주석 문장만)
+    if (!preg_match('/^(DROP TABLE IF EXISTS|CREATE TABLE|INSERT INTO|ALTER TABLE)\\s+\`?(g4_[a-z0-9_]+|ZOTTA_POPUP)\`?/i', $q)
+      && !preg_match('/^\\/\\*!\\d+ (SET [^;]*|ALTER TABLE \`?(g4_[a-z0-9_]+|ZOTTA_POPUP)\`? (DISABLE|ENABLE) KEYS) \\*\\/;?$/i', $q)) {
       $err[] = 'blocked: ' . substr($q, 0, 60); continue;
     }
     if (mysqli_query($l, $q)) $ok++; else if (count($err) < 5) $err[] = mysqli_error($l) . ' :: ' . substr($q, 0, 80);
@@ -171,6 +175,24 @@ async function uploadAndExtract(localFile) {
   }
   if (r.error) throw new Error(`압축 풀기 실패 ${name}: ${r.error}`);
   console.log(`  풀기 완료 ${name}: ${r.entries}개`);
+}
+
+async function uploadHtaccess(locked) {
+  const ht = `${LOCAL_TMP}/htaccess-old`;
+  writeFileSync(ht, [
+    '# 옛 성산회 홈페이지 보관본(2026-06 전환 이전 기록, 열람 전용) — tools/old-site/deploy.mjs',
+    ...(locked ? ['AuthType Basic', 'AuthName "Sungsan old homepage"', `AuthUserFile ${HOME}${HTPASSWD}`, 'Require valid-user'] : []),
+    'AddDefaultCharset EUC-KR',
+    'DirectoryIndex index.php index.html',
+    '<IfModule mod_headers.c>',
+    '  Header set X-Robots-Tag "noindex, nofollow"',
+    '</IfModule>',
+    '<FilesMatch "\\.(bak|inc|sql|sh|log|tar|gz)$">',
+    '  Require all denied',
+    '</FilesMatch>',
+    '',
+  ].join('\n'));
+  await client.uploadFrom(ht, `${REMOTE_OLD}/.htaccess`);
 }
 
 // ---------------------------------------------------------------------------
@@ -304,36 +326,26 @@ const STEPS = {
     writeFileSync(pw, `${user}:${hash}\n`);
     await client.uploadFrom(pw, HTPASSWD);
     rmSync(pw, { force: true });
-    const ht = `${LOCAL_TMP}/htaccess-old`;
-    writeFileSync(ht, [
-      '# 옛 성산회 홈페이지 보관본(2026-06 전환 이전 기록, 열람 전용) — tools/old-site/deploy.mjs',
-      'AuthType Basic',
-      'AuthName "Sungsan old homepage"',
-      `AuthUserFile ${HOME}${HTPASSWD}`,
-      'Require valid-user',
-      'AddDefaultCharset EUC-KR',
-      'DirectoryIndex index.php index.html',
-      '<IfModule mod_headers.c>',
-      '  Header set X-Robots-Tag "noindex, nofollow"',
-      '</IfModule>',
-      '<FilesMatch "\\.(bak|inc|sql|sh|log|tar|gz)$">',
-      '  Require all denied',
-      '</FilesMatch>',
-      '',
-    ].join('\n'));
-    await client.uploadFrom(ht, `${REMOTE_OLD}/.htaccess`);
+    await uploadHtaccess(true);
     console.log(`  ${REMOTE_OLD}/.htaccess 잠금 적용`);
   },
 
+  // 비밀번호 없이 누구나 열람(2026-10-25 결정). 회원전용 글 보호는 옛 게시판 권한(build-db.mjs)이 맡는다.
+  async public() {
+    await uploadHtaccess(false);
+    await client.remove(HTPASSWD).catch(() => {});
+    console.log(`  ${REMOTE_OLD}/.htaccess 공개 적용(공용 비밀번호 해제)`);
+  },
+
   async verify() {
-    const noAuth = await fetch(`${SITE}/old/`, { redirect: 'manual' });
-    console.log(`  비밀번호 없이 ${SITE}/old/ → HTTP ${noAuth.status} (기대 401)`);
     const m = existsSync(ACCESS_FILE) && readFileSync(ACCESS_FILE, 'utf8').match(/아이디:\s*(\S+)\s+비밀번호:\s*(\S+)/);
-    if (!m) return;
-    const res = await fetch(`${SITE}/old/`, { headers: { Authorization: `Basic ${Buffer.from(`${m[1]}:${m[2]}`).toString('base64')}` } });
+    const plain = await fetch(`${SITE}/old/`, { redirect: 'manual' });
+    const headers = plain.status === 401 && m ? { Authorization: `Basic ${Buffer.from(`${m[1]}:${m[2]}`).toString('base64')}` } : {};
+    console.log(`  ${SITE}/old/ → HTTP ${plain.status} (${plain.status === 401 ? '비밀번호 잠금' : '공개'})`);
+    const res = await fetch(`${SITE}/old/`, { headers });
     const html = new TextDecoder('euc-kr').decode(await res.arrayBuffer());
-    console.log(`  비밀번호로 ${SITE}/old/ → HTTP ${res.status}, 제목: ${(html.match(/<title>([^<]*)/i) || [])[1]}, 보관본 안내띠: ${html.includes('g4c-archive-bar') ? '있음' : '없음'}`);
-    const r2 = await fetch(`${SITE}/old/2002/`, { headers: { Authorization: `Basic ${Buffer.from(`${m[1]}:${m[2]}`).toString('base64')}` } });
+    console.log(`  첫 화면 HTTP ${res.status}, 제목: ${(html.match(/<title>([^<]*)/i) || [])[1]}, 보관본 안내띠: ${html.includes('g4c-archive-bar') ? '있음' : '없음'}`);
+    const r2 = await fetch(`${SITE}/old/2002/`, { headers });
     console.log(`  ${SITE}/old/2002/ → HTTP ${r2.status}`);
   },
 };

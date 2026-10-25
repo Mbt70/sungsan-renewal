@@ -17,6 +17,14 @@ describe('old homepage archive (/old)', () => {
     assert.match(source, /회원 개인정보가 남아있습니다/, 'build fails if any PII row survives');
   });
 
+  it('keeps legacy members-only boards closed now that /old is public', () => {
+    const source = read('tools/old-site/build-db.mjs');
+
+    assert.doesNotMatch(source, /bo_read_level=1/, 'must not open members-only post bodies to everyone');
+    assert.doesNotMatch(source, /gr_use_access=0/);
+    assert.match(source, /bo_write_level=10/);
+  });
+
   it('never ships admin, installer, DB backups or the legacy DB password', () => {
     const source = read('tools/old-site/build-site.mjs');
 
@@ -39,6 +47,8 @@ describe('old homepage archive (/old)', () => {
     assert.match(source, /hash_equals\('\$\{token\}'/);
     assert.match(source, /g4_\[a-z0-9_\]\+\|ZOTTA_POPUP/);
     assert.match(source, /Require valid-user/);
+    assert.match(source, /async public\(\)/);
+    assert.doesNotMatch(source, /preg_match\('\/\^\(DROP TABLE\|CREATE TABLE\|INSERT INTO\|ALTER TABLE\|LOCK\|UNLOCK\)/, 'SQL guard is an allow-list, not a deny-list');
     assert.match(source, /client\.remove\(`\$\{BASE\}\/\$\{helperName\}`\)/, 'helper is always removed');
   });
 });

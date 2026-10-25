@@ -66,9 +66,9 @@ function main() {
   for (const t of tables.filter((x) => x.startsWith('g4_write_'))) {
     steps.push(`UPDATE \`${t}\` SET wr_password='', wr_ip='', wr_email=''`);
   }
-  // 열람 전용: /old 전체가 공용 비밀번호로 잠기므로 목록·본문·첨부는 모두 열고 쓰기 권한은 닫는다.
-  steps.push('UPDATE g4_board SET bo_list_level=1, bo_read_level=1, bo_download_level=1, bo_write_level=10, bo_reply_level=10, bo_comment_level=10, bo_upload_level=10');
-  steps.push('UPDATE g4_group SET gr_use_access=0');
+  // 열람 전용·누구나 접속(2026-10-25 결정): 목록·본문·첨부 권한은 옛날 그대로 둔다. 로그인이 안 되므로
+  // 옛날 회원전용 게시판은 제목만 보이고 본문은 열리지 않는다(휴대폰 번호 등이 담긴 글 보호). 쓰기는 모두 닫는다.
+  steps.push('UPDATE g4_board SET bo_write_level=10, bo_reply_level=10, bo_comment_level=10, bo_upload_level=10');
   steps.push("UPDATE g4_config SET cf_email_use=0, cf_use_point=0, cf_possible_ip='', cf_intercept_ip=''");
 
   execFileSync(client, [...conn], { input: steps.map((s) => `${s};`).join('\n'), encoding: 'latin1', maxBuffer: 64 << 20 });
