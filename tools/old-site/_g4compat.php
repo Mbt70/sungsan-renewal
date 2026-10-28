@@ -26,14 +26,14 @@ function g4c_deny($why)
         http_response_code(403);
         header('Content-Type: text/html; charset=UTF-8');
     }
-    // 옛 코드는 회원전용 글을 열면 로그인 화면으로 보낸다 → 왜 볼 수 없는지 안내한다
+    // 옛 코드는 볼 수 없는 글(회원정보·회원이력·비밀글)을 열면 로그인 화면으로 보낸다 → 이유를 안내한다
     $members_only = strpos($why, 'script login') === 0
-        ? '옛날에 <b>회원만 볼 수 있던 글</b>은 연락처 등 개인정보 보호를 위해 보관본에서 공개하지 않습니다.<br>'
+        ? '<b>회원정보·회원이력 게시판과 비밀글</b>은 개인정보 보호를 위해 보관본에서 공개하지 않습니다.<br>'
         : '';
     echo '<!doctype html><meta charset="utf-8"><title>열람 전용</title>'
         . '<p style="font:16px/1.6 sans-serif;margin:3em auto;max-width:32em">'
         . $members_only
-        . '옛 홈페이지는 <b>열람 전용</b> 보관본입니다. 글쓰기·로그인·회원 기능은 사용할 수 없습니다.<br>'
+        . '옛 홈페이지는 <b>자료 열람·다운로드 전용</b> 보관본입니다. 글쓰기·로그인·회원 기능은 사용할 수 없습니다.<br>'
         . '<a href="javascript:history.back()">뒤로</a> · <a href="/">현재 성산회 홈페이지</a></p>';
     error_log('[g4c] denied: ' . $why);
     exit;
@@ -176,16 +176,47 @@ function g4c_base_url()
     if (!$root || strpos($here, $root) !== 0) return '/old';
     return str_replace('\\', '/', substr($here, strlen($root)));
 }
+// 쓰기류 화면 요소 제거(선배님 요청: 자료 열람·다운로드만). 서버에서도 막혀 있지만 버튼 자체를 없앤다.
+// 글쓰기·답변·수정·삭제·댓글·추천·스크랩·쪽지·로그인·회원가입·투표 링크와 폼.
+define('G4C_WRITE_TARGETS', 'write\.php|write_update|write_comment|delete\.php|delete_all|delete_comment|comment_box|comment_delete'
+    . '|select_delete|select_copy|select_move|move\.php|login\.php|login_check|logout\.php|register|password_lost|member_confirm'
+    . '|member_leave|scrap|good\.php|win_memo|memo\.php|memo_form|formmail|poll_update|poll_etc|profile\.php');
+function g4c_strip_write_ui($html)
+{
+    $t = G4C_WRITE_TARGETS;
+    // 왼쪽 로그인 상자(fhead): 주소를 제출 때 스크립트로 정하므로 이름으로 찾아 안내문으로 바꾼다
+    $note = '<div style="padding:14px 8px;font:12px/1.6 dotum,sans-serif;color:#d9dde6;text-align:center">자료 열람·다운로드 전용<br>보관본입니다</div>';
+    $note = function_exists('mb_convert_encoding') ? mb_convert_encoding($note, 'CP949', 'UTF-8') : iconv('UTF-8', 'CP949', $note);
+    $html = preg_replace('#<form\b[^>]*\bname\s*=\s*["\']?fhead\b[^>]*>.*?</form>#is', $note, $html);
+    // <form action="…login_check…"> … </form>
+    $html = preg_replace('#<form\b[^>]*\baction\s*=\s*["\']?[^"\'>\s]*(?:' . $t . ')[^>]*>.*?</form>#is', '', $html);
+    // <a href|onclick="…write.php…"> … </a>  (옛 스킨 버튼은 대부분 이미지 링크)
+    $html = preg_replace('#<a\b[^>]*\b(?:href|onclick)\s*=\s*(["\']?)[^>]*?(?:' . $t . ')[^>]*>.*?</a>#is', '', $html);
+    return $html;
+}
+
+// 화면 속 휴대폰 번호(010-****-5678)와 주민번호(******-*******) 가리기.
+// EUC-KR 한글 바이트에는 숫자·'-' 가 섞이지 않으므로 바이트 그대로 검사해도 안전하다.
+// 파일명·주소 속 숫자를 건드리지 않도록 앞뒤가 숫자·영문·_·/·= 이면 제외한다.
+function g4c_mask_numbers($html)
+{
+    $html = preg_replace('#(?<![0-9A-Za-z_/=.])(01[016789])([-. ]?)[0-9]{3,4}([-. ]?)([0-9]{4})(?![0-9A-Za-z_])#', '$1$2****$3$4', $html);
+    $html = preg_replace('#(?<![0-9A-Za-z_/=.])[0-9]{6}-[1-4][0-9]{6}(?![0-9A-Za-z_])#', '******-*******', $html);
+    return $html;
+}
+
 function g4c_rewrite_output($html)
 {
     $base = g4c_base_url();
     $html = preg_replace('#https?://(www\.)?iesungsan\.(or\.kr|cafe24\.com|mycafe24\.com)/renewal/#i', $base . '/', $html);
     $html = preg_replace('#(["\'(=])/renewal/#', '$1' . $base . '/', $html);
     $html = preg_replace('#http://(www\.)?iesungsan\.or\.kr#i', 'https://iesungsan.or.kr', $html);
+    $html = g4c_strip_write_ui($html);
+    $html = g4c_mask_numbers($html);
     // 화면 맨 위에 '보관본' 안내 띠 (페이지는 EUC-KR 이므로 안내문도 변환해 넣는다)
     if (stripos($html, '<body') !== false && strpos($html, 'g4c-archive-bar') === false) {
         $bar = '<div id="g4c-archive-bar" style="background:#1d2b4f;color:#fff;font:13px/1.6 dotum,sans-serif;padding:6px 12px;text-align:center">'
-            . '옛 성산회 홈페이지 보관본 · 2026년 6월 홈페이지 전환 이전 기록입니다(열람 전용). '
+            . '옛 성산회 홈페이지 보관본 · 2026년 6월 홈페이지 전환 이전 기록입니다(자료 열람·다운로드 전용). '
             . '<a href="/" style="color:#ffd76a;font-weight:bold">현재 홈페이지로 가기</a></div>';
         $bar = function_exists('mb_convert_encoding') ? mb_convert_encoding($bar, 'CP949', 'UTF-8') : iconv('UTF-8', 'CP949', $bar);
         $html = preg_replace('#(<body[^>]*>)#i', '$1' . $bar, $html, 1);

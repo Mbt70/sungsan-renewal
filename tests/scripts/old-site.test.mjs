@@ -17,12 +17,22 @@ describe('old homepage archive (/old)', () => {
     assert.match(source, /회원 개인정보가 남아있습니다/, 'build fails if any PII row survives');
   });
 
-  it('keeps legacy members-only boards closed now that /old is public', () => {
+  it('opens viewing and downloads but keeps member directory boards and writing closed', () => {
     const source = read('tools/old-site/build-db.mjs');
 
-    assert.doesNotMatch(source, /bo_read_level=1/, 'must not open members-only post bodies to everyone');
-    assert.doesNotMatch(source, /gr_use_access=0/);
-    assert.match(source, /bo_write_level=10/);
+    assert.match(source, /bo_read_level=1, bo_download_level=1, bo_write_level=10/);
+    assert.match(source, /CLOSED_BOARDS = \['z6_2', 'z6_3'\]/);
+    assert.match(source, /bo_list_level=10, bo_read_level=10, bo_download_level=10 WHERE bo_table IN/);
+  });
+
+  it('masks phone and resident numbers and removes write UI from rendered pages', () => {
+    const shim = read('tools/old-site/_g4compat.php');
+
+    assert.match(shim, /\$html = g4c_strip_write_ui\(\$html\);/);
+    assert.match(shim, /\$html = g4c_mask_numbers\(\$html\);/);
+    assert.match(shim, /'\$1\$2\*\*\*\*\$3\$4'/);
+    assert.match(shim, /'\*\*\*\*\*\*-\*\*\*\*\*\*\*'/);
+    assert.match(shim, /name\\s\*=\\s\*\["\\'\]\?fhead/, 'left login box is replaced');
   });
 
   it('never ships admin, installer, DB backups or the legacy DB password', () => {
