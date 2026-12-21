@@ -16,15 +16,16 @@ $my_posts_url = G5_BBS_URL.'/new.php?mb_id='.urlencode($member['mb_id']);
 $edit_url = G5_BBS_URL.'/member_confirm.php?url=register_form.php';
 $logout_url = G5_BBS_URL.'/logout.php';
 $leave_url = G5_BBS_URL.'/member_confirm.php?url=member_leave.php';
+$ops_url = G5_URL.'/sungsan/ops.php';
+$group_settings_url = G5_URL.'/sungsan/group-settings.php';
 $sungsan_mypage_last_login = isset($member['mb_today_login']) ? $member['mb_today_login'] : '';
 $sungsan_mypage_last_login_attr = ($sungsan_mypage_last_login !== '' && $sungsan_mypage_last_login !== '0000-00-00 00:00:00' && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $sungsan_mypage_last_login)) ? str_replace(' ', 'T', $sungsan_mypage_last_login) : '';
 $recent_posts = function_exists('sungsan_member_recent_posts') ? sungsan_member_recent_posts($member['mb_id'], 5) : array();
 ?>
 <section class="ss-page-header">
     <div class="ss-container">
-        <p class="ss-eyebrow">회원 공간</p>
         <h1>마이페이지</h1>
-        <p>내 정보와 내가 쓴 글을 확인하고 필요한 회원 기능으로 이동합니다.</p>
+        <p>내 정보와 내가 쓴 글을 확인합니다.</p>
     </div>
 </section>
 
@@ -52,22 +53,15 @@ $recent_posts = function_exists('sungsan_member_recent_posts') ? sungsan_member_
                     </dd>
                 </div>
             </dl>
-        </article>
-
-        <nav class="ss-panel ss-member-actions" aria-label="회원 메뉴">
             <div class="ss-member-action-buttons">
                 <a class="ss-button" href="<?php echo get_text($edit_url); ?>">내 정보·비밀번호 수정</a>
-                <a class="ss-button secondary" href="<?php echo get_text($my_posts_url); ?>">내가 쓴 글</a>
-                <a class="ss-button secondary" href="<?php echo get_text($logout_url); ?>">로그아웃</a>
-                <a class="ss-button secondary" href="<?php echo get_text($leave_url); ?>">회원 탈퇴</a>
             </div>
-            <p class="ss-action-help">비밀번호 변경과 회원 탈퇴는 모두 본인 확인 후 진행됩니다.</p>
-        </nav>
+        </article>
 
         <section class="ss-panel ss-member-posts">
             <div class="ss-section-header">
                 <h2>내가 쓴 글</h2>
-                <a class="ss-button secondary" href="<?php echo get_text($my_posts_url); ?>">전체 보기</a>
+                <a href="<?php echo get_text($my_posts_url); ?>">전체 보기</a>
             </div>
             <div class="ss-post-list">
                 <?php for ($i = 0; $i < count($recent_posts); $i++) { ?>
@@ -76,11 +70,11 @@ $recent_posts = function_exists('sungsan_member_recent_posts') ? sungsan_member_
                     $sungsan_recent_post_datetime_attr = preg_match('/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/', $sungsan_recent_post_datetime) ? str_replace(' ', 'T', $sungsan_recent_post_datetime) : '';
                     ?>
                     <a class="ss-post-row" href="<?php echo get_text($recent_posts[$i]['href']); ?>">
-                        <p class="ss-post-title">
+                        <div class="ss-post-eyebrow">
                             <span class="ss-badge"><?php echo get_text($recent_posts[$i]['board_label']); ?></span>
-                            <?php echo get_text($recent_posts[$i]['subject']); ?>
-                        </p>
-                        <div class="ss-meta">
+                        </div>
+                        <p class="ss-post-title"><?php echo get_text($recent_posts[$i]['subject']); ?></p>
+                        <div class="ss-meta ss-meta-quiet">
                             <?php if ($sungsan_recent_post_datetime_attr !== '') { ?>
                                 <time datetime="<?php echo get_text($sungsan_recent_post_datetime_attr); ?>"><?php echo get_text($recent_posts[$i]['date']); ?></time>
                             <?php } else { ?>
@@ -97,10 +91,24 @@ $recent_posts = function_exists('sungsan_member_recent_posts') ? sungsan_member_
             </div>
         </section>
 
-        <section class="ss-panel ss-review-note">
-            <h2>회원 이용 안내</h2>
-            <p>회원가입 직후에는 운영자 승인 전까지 일부 게시판 이용이 제한될 수 있습니다. 권한 변경이나 정보 정정이 필요하면 운영자에게 문의해 주세요.</p>
-        </section>
+        <nav class="ss-panel ss-member-account" aria-label="계정 관리">
+            <h2>계정</h2>
+            <div class="ss-member-action-buttons">
+                <a class="ss-button secondary" href="<?php echo get_text($logout_url); ?>">로그아웃</a>
+                <a class="ss-button ghost ss-member-leave" href="<?php echo get_text($leave_url); ?>">회원 탈퇴</a>
+            </div>
+            <p class="ss-action-help">회원 탈퇴는 본인 확인 후 진행됩니다.</p>
+        </nav>
+
+        <?php if (!empty($is_admin)) { ?>
+            <nav class="ss-panel ss-member-ops" aria-label="운영자 메뉴">
+                <h2>운영자 전용</h2>
+                <div class="ss-member-action-buttons">
+                    <a class="ss-button secondary" href="<?php echo get_text($ops_url); ?>">운영 관리</a>
+                    <a class="ss-button secondary" href="<?php echo get_text($group_settings_url); ?>">소속 목록 관리</a>
+                </div>
+            </nav>
+        <?php } ?>
     </div>
 </section>
 <?php

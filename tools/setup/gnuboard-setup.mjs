@@ -85,7 +85,7 @@ export const SUNGSAN_BOARD_CONFIGS = Object.freeze([
   Object.freeze({
     ...DEFAULT_BOARD_SETTINGS,
     bo_table: 'news',
-    bo_subject: '소식',
+    bo_subject: '공지',
     bo_list_level: 1,
     bo_read_level: 1,
     bo_write_level: 6,
@@ -114,7 +114,7 @@ export const SUNGSAN_BOARD_CONFIGS = Object.freeze([
     bo_table: 'free',
     bo_subject: '자유게시판',
     bo_list_level: 1,
-    bo_read_level: 2,
+    bo_read_level: 1,
     bo_write_level: 2,
     bo_comment_level: 2,
     bo_html_level: 2,

@@ -8,11 +8,11 @@ if (!function_exists('sungsan_reject_blocked_uploads')) {
 }
 
 if (!function_exists('sungsan_preserve_news_migration_fields')) {
-    alert('소식 이전 검토 정보를 확인할 수 없습니다.');
+    alert('공지 이전 검토 정보를 확인할 수 없습니다.');
 }
 
 if (!function_exists('sungsan_normalize_news_write_fields')) {
-    alert('소식 메타 정보를 확인할 수 없습니다.');
+    alert('공지 메타 정보를 확인할 수 없습니다.');
 }
 
 sungsan_preserve_news_migration_fields();

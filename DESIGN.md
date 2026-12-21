@@ -1,64 +1,59 @@
-# Design System - 성산회
+# Design System — 성산회 會報
 
-## Product Context
-- 성산회 홈페이지는 회원이 공지, 일정, 자료, 자유게시판 글을 빠르게 확인하는 단체 운영 사이트다.
-- 주요 이용자는 비회원 방문자, 일반 회원, 임원, 운영자이며 어르신 회원 비중을 고려한다.
-- 화면은 모바일 우선이며 큰 글자, 명확한 버튼, 낮은 인지 부담을 우선한다.
+## Concept (왜 이 디자인인가)
+범용 "공공포털 디자인 시스템"이 아니라, **성산회라는 특정 단체에서 비롯된** 디자인이어야 한다.
+
+근거가 되는 성산회의 실체:
+- **1961년 창립**, 60년 넘은 모임 → 신생 스타트업이 아니라 **헤리티지(전통·연속성)**.
+- **성산헌장**: "올바른 수단과 정당한 방법으로 가치를 창조하고, 봉사로 사회복지에 기여" → 진중함·윤리·기여.
+- **성산회가**(시인 **박목월** 작사): "어디서나 빛이 되자" → 시적·지향적.
+- 여러 세대가 함께하며 **어르신 회원** 비중이 큼 → 큰 글씨·단순·또렷함.
+
+→ 결론적 은유: 트렌디 랜딩페이지가 아니라 **품격 있는 학회지/회보(會報)**. 사이트는 공지·자료·기록을 잇는 성산회의 기록물이다.
 
 ## Aesthetic Direction
-- Direction: 공공형+온기.
-- Mood: KRDS처럼 명확하고 신뢰감 있는 구조에, 성산회 자료와 활동 사진이 자연스럽게 살아나는 따뜻한 단체 홈페이지.
-- Reference: KRDS의 접근성/일관성, Phi의 정돈된 여백과 타이포그래피 밀도.
+- Direction: **회보(會報) — 한지 위의 잉크**. 전통의 무게 + 따뜻함 + KRDS 수준의 명료함·접근성.
+- 핵심 장치: **명조 표제 + 고딕 본문**, **괘선(rule)과 활자 위계**로 짠 레이아웃, 마케팅 히어로 대신 **제호(masthead)**, 장식 최소.
+- 피해야 할 "AI 티": 의미 없는 그라데이션·텍스처·그림자 도배, 파란 알약 배지, 어디든 갖다 붙일 수 있는 범용 히어로(아이브로+큰 헤드라인+버튼 2개), 다색 강조.
 
 ## Typography
-- Korean/body: Pretendard GOV 또는 Pretendard. Cafe24에서 외부 폰트 로딩이 부담되면 `Noto Sans KR`, `Malgun Gothic`, sans-serif 순서로 대체한다.
-- Display: 같은 계열의 굵은 weight를 사용한다. 장식적인 서체는 쓰지 않는다.
-- Body size: 기본 18px, 모바일 최소 17px.
-- Line-height: 본문 1.72, UI 1.45.
-- Numeric/date: tabular numbers where supported.
+- **기본은 고딕(sans)** — `Pretendard`/`Noto Sans KR`. 브랜드 워드마크·섹션 제목·본문·UI 전부 고딕. 현대적·신뢰감(목업 톤).
+- **명조(serif)는 헤리티지 액센트로만** — 홈 히어로 헤드라인, 소개의 성산헌장 인용·성산회가 가사. `--ss-font-serif: "Nanum Myeongjo","Noto Serif KR","Batang",serif`, 웹폰트 미로딩 시 시스템 명조 폴백(Cafe24 외부폰트 부담 회피). 서체를 통째로 명조로 가면 "옛 print"가 되어 과함 — 절제.
+- Body 18px(모바일 17px+), line-height 본문 1.72 / UI 1.45. 표제는 트래킹 -0.01~-0.02em.
+- 홈 표제는 이전 운영 디자인의 명조 제목과 인장 워터마크를 사용한다.
 
-## Color
-- Primary: `#1E5AA8` Sungsan Blue. 주요 링크, 활성 필터, 기본 버튼.
-- Primary strong: `#153F78`. 버튼 hover와 헤더 강조.
-- Warm accent: `#B86B28`. 일정, 활동, 보조 강조.
-- Surface: `#FFFFFF`, `#F7F8FA`, `#F1F4F8`.
-- Text: `#1E2124`, `#464C53`, `#6B7280`.
-- Border: `#D9DEE8`, `#C7CEDB`.
-- Semantic: success `#17803D`, warning `#B86B28`, error `#D92D20`, info `#1E5AA8`.
-
-## Spacing
-- Base unit: 4px.
-- Density: comfortable.
-- Scale: 4, 8, 12, 16, 24, 32, 48, 64.
-- Section spacing: mobile 32-48px, desktop 48-72px.
+## Color (절제된 3색: 한지·잉크·낙관)
+- Paper: `#fbfaf7`, surface `#ffffff`, warm `#fff9f1`.
+- Ink(잉크): navy `#08284a` / `#153f78` — 표제·괘선·강조의 주색.
+- Seal(낙관) accent: gold `#c99545` / brown `#b86b28` — **아주 드물게** 강조에만.
+- Link/Action: `#1e5aa8`(필요한 곳만). 파란 면적은 최소화.
+- Semantic: success `#17803d`, warning `#b86b28`, error `#d92d20`.
+- 배지는 파란 알약이 아니라 **잉크 괘선 태그**(흰 바탕·남색 글자·1px 테두리). 소속=웜톤, 고정=남색 솔리드.
 
 ## Layout
-- Approach: grid-disciplined with warm editorial rhythm on the home page.
-- Max width: 1120px.
-- Mobile: one column, visible primary navigation, no auto slider.
-- Desktop: home content uses balanced two-column blocks only where scan speed improves.
-- Radius: small 4px, default 8px, media 12px.
-- Shadows: avoid heavy card shadows; use borders and soft surface contrast.
+- Max width 1120px. 섹션 헤더 아래 **2px 남색 괘선**(회보의 단 구분).
+- 섹션 리듬: 모바일 48px / 데스크톱 80px. 카드 간격 24px.
+- 모바일 1열, 햄버거 없이 메뉴 노출(기획서). 자동 슬라이더 금지.
+- Radius small 4px(태그)·default 8px·media 12px. 그림자는 거의 0(테두리·여백·괘선으로 구조).
 
 ## Components
-- Header: logo, `홈 / 소개 / 소식 / 자유게시판`, integrated search, account action.
-- Buttons: primary filled, secondary outlined, text link. Height at least 44px.
-- Chips: category filters with high contrast active state.
-- Lists: title-first, date and category metadata visible, no tiny table text.
-- Badges: category and group badges before metadata, never color-only.
-- Forms: large labels, 44px inputs, clear required markers.
-- Footer: group identity, email collection rejection link, management contact link.
+- Header: 인장(원형 금테) + 명조 워드마크, `홈/소개/소식/자유게시판`, 검색, 계정.
+- Home: 따뜻한 종이 질감의 배너 아래 공지와 자유게시판을 카드 목록으로 보여준다. 갤러리는 게시글에 연결된 사진을 표시한다.
+- Footer: 네이비 + 골드 상단선. 브랜드(엠블럼)·메뉴·연락처(주소·TEL·E-MAIL)·이메일 무단수집 거부·카피.
+- 소개: 성산헌장 전문, 연혁, 조직도, 성산회가를 한 열의 카드로 배치한다. 성산헌장과 회가에는 명조를 쓰고 조직도와 악보의 원본 링크를 제공한다.
+- Buttons: primary(잉크 채움)·secondary(외곽선). 높이 44px+.
+- Lists: 제목 우선·날짜/분류 메타, 행 구분은 헤어라인. 배지는 잉크 태그.
+- Footer: 남색 바탕 + 금색 상단선, 단체 정보·이메일 무단수집 거부.
 
 ## Accessibility
-- Do not use auto-advancing sliders.
-- All touch targets must be at least 44px high.
-- Focus states must be visible.
-- Text contrast should meet WCAG AA for normal text.
-- Content should remain readable at 200% browser zoom.
+- 자동 슬라이더 금지. 터치 타깃 44px+. 포커스 가시성(3px). 본문 WCAG AA. 200% 확대 가독.
 
 ## Decisions Log
 | Date | Decision | Rationale |
 | --- | --- | --- |
-| 2026-06-07 | 공공형+온기 direction | KRDS clarity fits older users and Phi-like spacing adds polish without making the site cold. |
-| 2026-06-07 | SCSS tokens instead of Tailwind | Cafe24 deployment stays simple while keeping the design system maintainable. |
-
+| 2026-06-07 | 공공형+온기 → KRDS 기반 | 어르신 접근성·명료성. |
+| 2026-06-09 | **會報(헤리티지 가제트)로 재정의, 명조 표제 도입** | 범용 "AI 디자인 시스템" 탈피. 1961 창립·헌장·박목월 회가라는 실체에서 비롯된 고유한 품격. 본문은 고딕 유지로 가독성. |
+| 2026-06-09 | 파란 알약 배지 → 잉크 괘선 태그, 마케팅 히어로 → 정체성 카피 | "어디든 붙는 범용 히어로/앱풍 배지"가 AI 티의 핵심이라 제거. |
+| 2026-06-09 | **딥 네이비 히어로 + 골드 + 깔끔한 고딕**(사용자 제시 목업 반영) | 명조 통짜는 과해서 톤 다운 — "전통과 현대를 아우르는 신뢰감 있는 기관" 목업이 적정. 명조는 헤드라인·헌장·회가 액센트로만. 골드 버튼은 네이비 글자로 WCAG 충족. 섹션 괘선 제거(목업의 깔끔함). |
+| 2026-11-19 | 홈 제호와 게시글 목록을 간결하게 구성하고 소개를 문서형으로 정리 | 공지와 자유게시판에 더 일찍 접근할 수 있게 하고 연혁과 공식 자료를 읽기 쉽게 구성. |
+| 2026-11-19 | 이전 운영 디자인의 홈과 소개 카드 복원 | 사용자 선호를 반영하고 소개는 확인된 자료와 간결한 문구로 구성. |

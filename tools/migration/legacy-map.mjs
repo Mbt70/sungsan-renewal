@@ -122,6 +122,14 @@ export const LEGACY_BOARD_MAP = Object.freeze({
     groupSlug: 'operations',
     visibility: 'officer',
   },
+  z3_8: {
+    legacyBoard: 'z3_8',
+    legacyName: '성우지도회 (구)',
+    target: 'news',
+    category: '활동소식',
+    groupSlug: 'sungwoo-advisory',
+    visibility: 'member',
+  },
   z3_9: {
     legacyBoard: 'z3_9',
     legacyName: '성우회',
@@ -152,6 +160,14 @@ export const LEGACY_BOARD_MAP = Object.freeze({
     target: 'news',
     category: '활동소식',
     groupSlug: 'mountain-club',
+    visibility: 'member',
+  },
+  z4_4: {
+    legacyBoard: 'z4_4',
+    legacyName: '골프회 (구)',
+    target: 'news',
+    category: '활동소식',
+    groupSlug: 'golf-club',
     visibility: 'member',
   },
   z5_1: {

@@ -3,63 +3,114 @@ include_once '../../../common.php';
 
 $sungsan_page = 'intro';
 $g5['title'] = '성산회 소개';
+$ss_song_score_url = function_exists('sungsan_get_site_asset_url') ? sungsan_get_site_asset_url('song_score_url') : '';
+$ss_org_chart_url = function_exists('sungsan_get_site_asset_url') ? sungsan_get_site_asset_url('org_chart_url') : '';
+$ss_org_chart_is_archive = $ss_org_chart_url === '';
+
+if (function_exists('sungsan_theme_asset_url')) {
+    if ($ss_song_score_url === '') {
+        $ss_song_score_url = sungsan_theme_asset_url(array(
+            'img/sungsan-song-score.png',
+            'img/sungsan-song-score.webp',
+            'img/sungsan-song-score.jpg',
+            'img/sungsan-song-score.jpeg',
+        ));
+    }
+    if ($ss_org_chart_is_archive) {
+        $ss_org_chart_url = sungsan_theme_asset_url(array(
+            'img/sungsan-organization-2002.gif',
+            'img/sungsan-organization-2002.png',
+            'img/sungsan-organization-2002.jpg',
+        ));
+    }
+}
 include_once G5_THEME_PATH.'/head.php';
 ?>
-<section class="ss-hero">
-    <div class="ss-container ss-hero-layout">
-        <div>
-            <p class="ss-eyebrow">소개</p>
-            <h1>성산회 소개</h1>
-            <p>성산회는 회원의 교류와 활동을 이어가며 공지, 자료, 행사 정보를 안정적으로 공유하는 회원 공동체입니다. 단체가 어떤 곳인지 한 페이지에서 이해할 수 있도록 핵심 소개를 모았습니다.</p>
-        </div>
-        <nav class="ss-hero-summary" aria-label="소개 바로가기">
-            <strong>바로가기</strong>
-            <ul>
-                <li><a href="#message">인사말</a></li>
-                <li><a href="#charter">성산헌장</a></li>
-                <li><a href="#history">연혁</a></li>
-                <li><a href="#organization">조직</a></li>
-                <li><a href="#song">성산회가</a></li>
-            </ul>
-        </nav>
+<header id="message" class="ss-page-header" tabindex="-1">
+    <div class="ss-container">
+        <h1>성산회 소개</h1>
+        <p>성산회는 1961년 12월 25일에 창립했습니다. 정당한 방법으로 경제 발전에 이바지하고 봉사로 사회복지에 기여한다는 뜻을 성산헌장에 담았습니다.</p>
     </div>
-</section>
+</header>
 
-<section class="ss-section">
-    <div class="ss-container ss-form-grid">
-        <article id="message" class="ss-panel">
-            <h2>인사말</h2>
-            <p>성산회 홈페이지는 회원 여러분이 필요한 소식과 자료를 쉽고 안전하게 확인하는 공간입니다. 새 홈페이지는 모바일에서도 읽기 편한 글자와 단순한 메뉴를 중심으로 구성했습니다.</p>
-            <p class="ss-review-note">회장단 인사말과 주요 안내는 운영자가 확인한 최신 내용을 기준으로 관리합니다. 확정된 안내는 소개와 소식의 관련 분류에서 함께 확인할 수 있습니다.</p>
+<div class="ss-section ss-intro-section">
+    <div class="ss-container ss-intro-grid">
+        <article id="charter" class="ss-panel ss-content ss-intro-card" aria-labelledby="ss-intro-charter" tabindex="-1">
+            <h2 id="ss-intro-charter">성산헌장</h2>
+            <figure class="ss-quote">
+                <blockquote>
+                    <p>본 회는 올바른 수단과 정당한 방법으로써 경제번영에 공헌할 수 있는 가치창조를 구현하며, 희생적인 정신과 봉사로써 사회 복지 향상에 기여함을 그 이념으로 한다.</p>
+                    <p>이를 위하여 본 회의 회원이 되는 사람은 백절불굴의 용기와 노력과 끊임없는 창의력으로써 본 회의 이념을 달성토록 노력하며, 자신의 인격을 도야하고 겸양과 사랑의 일념으로써 협조정신을 발휘하여 본 회 발전을 이룩토록 해야 한다.</p>
+                    <p>여기에 이러한 취지를 같이 하는 사람들의 노력을 결집할 필요가 있어 이에 ‘성산회’라는 기구를 설립한다.</p>
+                </blockquote>
+                <figcaption><time datetime="1961-12-25">1961년 12월 25일</time> · 초대 성산회장 김덕재</figcaption>
+            </figure>
         </article>
-        <article id="charter" class="ss-panel">
-            <h2>성산헌장</h2>
-            <p>성산헌장은 성산회의 목적과 회원 활동의 기준을 담은 핵심 자료입니다. 현행본은 회원이 언제든 찾을 수 있도록 소개 화면과 소식의 규정 분류에서 함께 안내합니다.</p>
-            <p class="ss-review-note">성산회의 목적과 회원 활동의 기준은 최신 확인본을 기준으로 안내합니다. 운영자는 규정 분류의 현행본을 함께 관리합니다.</p>
+
+        <article id="history" class="ss-panel ss-content ss-intro-card" aria-labelledby="ss-intro-history" tabindex="-1">
+            <h2 id="ss-intro-history">연혁</h2>
+            <ol class="ss-timeline">
+                <li>
+                    <time datetime="1961" class="ss-timeline-year">1961</time>
+                    <strong>성산회 창립 및 성산헌장 제정</strong>
+                </li>
+                <li>
+                    <time datetime="2002" class="ss-timeline-year">2002</time>
+                    <strong>홈페이지에 성산회가와 조직도 수록</strong>
+                </li>
+                <li>
+                    <time datetime="2026" class="ss-timeline-year">2026</time>
+                    <strong>홈페이지 개편</strong>
+                </li>
+            </ol>
         </article>
-        <article id="history" class="ss-panel">
-            <h2>연혁</h2>
-            <p>성산회의 주요 활동, 총회, 자료 발간, 부서·동아리 활동 이력을 시간순으로 정리합니다. 긴 연혁은 모바일에서 읽기 쉽도록 연도별 목록으로 나눕니다.</p>
+
+        <article id="organization" class="ss-panel ss-content ss-intro-card" aria-labelledby="ss-intro-organization" tabindex="-1">
+            <h2 id="ss-intro-organization">조직도</h2>
+            <?php if ($ss_org_chart_url !== '') { ?>
+                <figure class="ss-org-source">
+                    <img src="<?php echo get_text($ss_org_chart_url); ?>" alt="<?php echo $ss_org_chart_is_archive ? '2002년 성산회 조직도' : '성산회 조직도'; ?>" loading="lazy">
+                    <figcaption>
+                        <?php if ($ss_org_chart_is_archive) { ?><span>2002년 자료</span><?php } ?>
+                        <a href="<?php echo get_text($ss_org_chart_url); ?>">조직도 원본 보기</a>
+                    </figcaption>
+                </figure>
+            <?php } else { ?>
+                <p>등록된 조직도가 없습니다.</p>
+            <?php } ?>
         </article>
-        <article id="organization" class="ss-panel">
-            <h2>조직</h2>
-            <p>임원회, 운영위원회, 기금관리위원회와 각 부서·동아리 정보를 회원이 빠르게 이해할 수 있도록 정리합니다.</p>
-            <div class="ss-org-grid" aria-label="성산회 주요 조직">
-                <span>임원회</span>
-                <span>운영위원회</span>
-                <span>기금관리위원회</span>
-                <span>경제부</span>
-                <span>사회복지부</span>
-                <span>인재양성부</span>
-                <span>문화부</span>
-                <span>성우회</span>
+
+        <article id="song" class="ss-panel ss-content ss-intro-card" aria-labelledby="ss-intro-song" tabindex="-1">
+            <h2 id="ss-intro-song">성산회가</h2>
+            <p>박목월 시 · 박재훈 곡</p>
+            <?php if ($ss_song_score_url !== '') { ?>
+                <figure class="ss-song-score">
+                    <img src="<?php echo get_text($ss_song_score_url); ?>" alt="성산회가 악보" loading="lazy">
+                    <figcaption><a href="<?php echo get_text($ss_song_score_url); ?>">악보 원본 보기</a></figcaption>
+                </figure>
+            <?php } ?>
+            <div class="ss-song">
+                <p class="ss-song-verse">
+                    <span class="ss-song-num">1절</span>
+                    기술과 인격을 갈고 닦아서<br>
+                    사랑과 협조와 굳은 결의로<br>
+                    사회의 번영과 복지를 위해<br>
+                    뭉쳐서 아낌없이 이바지하자<br>
+                    밤일수록 찬란히 빛나는 별빛 언제나 빛이 되자<br>
+                    우리 성산회 언제나 빛이 되자 우리 성산회
+                </p>
+                <p class="ss-song-verse">
+                    <span class="ss-song-num">2절</span>
+                    기를수록 샘솟는 창의력으로<br>
+                    불굴의 정신과 굳은 의지로<br>
+                    자라는 내일의 사회를 위해<br>
+                    젊음을 사루자 몸을 바치자<br>
+                    제자리를 지켜서 빛나는 별빛 어디서나 빛이 되자<br>
+                    우리 성산회 어디서나 빛이 되자 우리 성산회
+                </p>
             </div>
         </article>
-        <article id="song" class="ss-panel">
-            <h2>성산회가</h2>
-            <p>성산회가는 공개 범위 확인이 필요한 자료입니다. 소개 화면에서는 자료의 존재와 관리 기준을 안내하고, 공개 가능한 확인본은 소식의 자료 분류에서 찾을 수 있도록 운영합니다.</p>
-        </article>
     </div>
-</section>
+</div>
 <?php
 include_once G5_THEME_PATH.'/tail.php';

@@ -1,13 +1,34 @@
+.sound_only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
 .member_cert_refresh,
 .mbskin,
 .register,
 .new_win_con {
-  width: min(100% - 32px, 760px);
-  margin: 48px auto;
-  color: var(--ss-color-text, #1e2124);
-  font-family: var(--ss-font-sans, "Noto Sans KR", "Malgun Gothic", sans-serif);
-  font-size: 18px;
-  line-height: 1.65;
+  width: min(100% - 40px, 760px);
+  margin: 52px auto;
+  color: var(--ss-color-text);
+  font-family: var(--ss-font-sans);
+  font-size: 17px;
+  line-height: 1.68;
+}
+
+.ss-login {
+  width: min(100% - 32px, 400px);
+  margin-top: clamp(32px, 7vh, 72px);
+}
+
+.ss-register-closed {
+  width: min(100% - 32px, 720px);
 }
 
 .member_cert_refresh h1,
@@ -18,7 +39,7 @@
 .new_win_con h3,
 .register h2 {
   margin: 0 0 16px;
-  color: var(--ss-color-text, #1e2124);
+  color: var(--ss-color-text);
   font-size: 1.6rem;
   line-height: 1.35;
   letter-spacing: 0;
@@ -29,10 +50,182 @@
 .register form,
 .member_cert_refresh form,
 .new_win_con {
-  border: 1px solid var(--ss-color-border, #d9dee8);
-  border-radius: var(--ss-radius-md, 8px);
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-md);
   padding: 24px;
-  background: #fff;
+  background: var(--ss-color-surface);
+  box-shadow: var(--ss-shadow-soft);
+}
+
+.ss-login .mbskin_box {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--ss-color-border);
+  padding: 26px;
+  box-shadow: var(--ss-shadow-auth-card);
+}
+
+.ss-login .mbskin_box::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--ss-color-primary), var(--ss-color-gold));
+  content: "";
+}
+
+#find_info .new_win_con {
+  position: relative;
+  overflow: hidden;
+  width: min(100% - 32px, 420px);
+  margin: clamp(32px, 7vh, 72px) auto;
+  border-color: var(--ss-color-border);
+  padding: 28px;
+  box-shadow: var(--ss-shadow-auth-card);
+}
+
+#find_info .new_win_con::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--ss-color-primary), var(--ss-color-gold));
+  content: "";
+}
+
+#find_info #win_title {
+  margin: 0 0 20px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 1.48rem;
+  line-height: 1.35;
+}
+
+#find_info h3 {
+  margin-bottom: 12px;
+  font-size: 1.24rem;
+}
+
+#find_info #password_lost_email_help {
+  margin: 0;
+  color: var(--ss-color-text-muted);
+}
+
+#find_info #captcha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 16px;
+}
+
+#find_info #captcha img {
+  flex: 0 0 auto;
+}
+
+#find_info #captcha input {
+  flex: 1 1 130px;
+  width: auto;
+  min-width: 120px;
+  max-width: 150px;
+  min-height: 48px;
+}
+
+#find_info #captcha .captcha_reload,
+#find_info #captcha .captcha_sound {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: var(--ss-radius-md);
+}
+
+#find_info .win_btn .btn_submit {
+  width: 100%;
+  min-height: 50px;
+  box-shadow: var(--ss-shadow-focus-primary);
+}
+
+.ss-register-closed-card {
+  position: relative;
+  display: grid;
+  gap: 20px;
+  overflow: hidden;
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-md);
+  padding: clamp(24px, 5vw, 40px);
+  background: var(--ss-color-surface);
+  box-shadow: var(--ss-shadow-auth-card);
+}
+
+.ss-register-closed-card::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--ss-color-primary), var(--ss-color-gold));
+  content: "";
+}
+
+.ss-register-eyebrow {
+  margin: 0;
+  color: var(--ss-color-accent);
+  font-weight: 800;
+}
+
+.ss-register-lead {
+  max-width: 560px;
+  margin: 0;
+  color: var(--ss-color-text-muted);
+}
+
+.ss-register-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-register-steps li {
+  display: grid;
+  gap: 8px;
+  min-height: 132px;
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-md);
+  padding: 16px;
+  background: var(--ss-color-field-muted);
+}
+
+.ss-register-steps strong {
+  color: var(--ss-color-text);
+  line-height: 1.4;
+}
+
+.ss-register-steps span {
+  color: var(--ss-color-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.ss-register-contact {
+  display: grid;
+  gap: 6px;
+  border-left: 3px solid var(--ss-color-gold);
+  padding: 14px 16px;
+  background: var(--ss-color-warm-surface);
+}
+
+.ss-register-contact p {
+  margin: 0;
+}
+
+.ss-register-actions {
+  justify-content: flex-start;
 }
 
 .ss-login-header,
@@ -41,16 +234,31 @@
   gap: 10px;
 }
 
+.ss-login-header {
+  margin-bottom: 20px;
+}
+
+.ss-login-header h1 {
+  margin-bottom: 0;
+  font-size: 1.48rem;
+}
+
 .ss-login-note,
 .ss-login-links p {
   margin: 0;
-  color: var(--ss-color-text-muted, #464c53);
+  color: var(--ss-color-text-muted);
+}
+
+.ss-login-links a {
+  overflow-wrap: anywhere;
 }
 
 .ss-login-links {
   margin-top: 20px;
-  border-top: 1px solid var(--ss-color-border, #d9dee8);
-  padding-top: 20px;
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-sm);
+  padding: 16px;
+  background: var(--ss-color-field-muted);
 }
 
 .mb_log_cate,
@@ -76,6 +284,11 @@
   padding: 0;
 }
 
+.ss-login #login_fs {
+  gap: 14px;
+  margin-bottom: 0;
+}
+
 #login_fs > label:not(.sound_only),
 #info_fs > label:not(.sound_only),
 #mb_confirm fieldset > label:not(.sound_only),
@@ -93,7 +306,7 @@
 #pw_confirm fieldset > label:not(.sound_only) strong,
 .form_01 li > label:not(.sound_only) strong,
 .form_01 li > .frm_label strong {
-  color: var(--ss-color-error, #d92d20);
+  color: var(--ss-color-error);
   font-size: 0.95em;
 }
 
@@ -116,17 +329,80 @@
 .register textarea {
   width: 100%;
   min-height: 48px;
-  border: 1px solid var(--ss-color-border-strong, #c7cedb);
-  border-radius: var(--ss-radius-md, 8px);
+  border: 1px solid var(--ss-color-border-strong);
+  border-radius: var(--ss-radius-sm);
   padding: 12px;
   font: inherit;
+}
+
+.ss-password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  overflow: hidden;
+  border: 1px solid var(--ss-color-border-strong);
+  border-radius: var(--ss-radius-sm);
+  background: var(--ss-color-surface);
+}
+
+.ss-password-field:focus-within {
+  border-color: var(--ss-color-primary-strong);
+  box-shadow: var(--ss-shadow-focus-primary);
+}
+
+.ss-password-field input[type="password"],
+.ss-password-field input[type="text"] {
+  border: 0;
+  border-radius: 0;
+}
+
+.ss-password-toggle {
+  display: inline-grid;
+  width: 48px;
+  min-height: 48px;
+  place-items: center;
+  border: 0;
+  border-left: 1px solid var(--ss-color-border);
+  padding: 0;
+  background: var(--ss-color-surface);
+  color: var(--ss-color-primary);
+  cursor: pointer;
+}
+
+/* KRDS 스타일 눈 아이콘. 비밀번호 숨김 상태에선 '눈'(눌러서 보기), 보임 상태(aria-pressed=true)에선 '눈 가림'을 보인다. */
+.ss-password-eye {
+  display: block;
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ss-password-eye-hide {
+  display: none;
+}
+
+.ss-password-toggle[aria-pressed="true"] .ss-password-eye-show {
+  display: none;
+}
+
+.ss-password-toggle[aria-pressed="true"] .ss-password-eye-hide {
+  display: block;
+}
+
+.ss-password-toggle:hover,
+.ss-password-toggle:focus-visible {
+  background: var(--ss-color-primary-soft);
+  color: var(--ss-color-primary-strong);
 }
 
 .form_01 textarea {
   width: 100%;
   min-height: 180px;
-  border: 1px solid var(--ss-color-border-strong, #c7cedb);
-  border-radius: var(--ss-radius-md, 8px);
+  border: 1px solid var(--ss-color-border-strong);
+  border-radius: var(--ss-radius-md);
   padding: 12px;
   font: inherit;
   resize: vertical;
@@ -144,31 +420,59 @@
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--ss-color-primary, #1e5aa8);
-  border-radius: var(--ss-radius-md, 8px);
+  border: 1px solid var(--ss-color-primary);
+  border-radius: var(--ss-radius-sm);
   padding: 8px 16px;
-  background: var(--ss-color-primary, #1e5aa8);
-  color: #fff !important;
+  background: var(--ss-color-primary);
+  color: var(--ss-color-white) !important;
   font: inherit;
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
 }
 
+.ss-login .btn_submit {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 2px;
+  box-shadow: none;
+}
+
+.ss-login #login_info {
+  align-items: flex-start;
+  gap: 10px 12px;
+  padding-top: 4px;
+}
+
+.ss-login .login_if_lpl a {
+  min-height: 36px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ss-color-primary-strong) !important;
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+}
+
 .btn_close,
 .join,
 .login_if_lpl a {
-  background: #fff;
-  color: var(--ss-color-primary, #1e5aa8) !important;
+  background: var(--ss-color-surface);
+  color: var(--ss-color-primary) !important;
 }
 
 .btn_submit:hover,
 .btn_close:hover,
 .join:hover,
 .login_if_lpl a:hover {
-  border-color: var(--ss-color-primary-strong, #153f78);
-  background: var(--ss-color-primary-soft, #edf4ff);
-  color: var(--ss-color-primary-strong, #153f78) !important;
+  border-color: var(--ss-color-primary-strong);
+  background: var(--ss-color-primary-soft);
+  color: var(--ss-color-primary-strong) !important;
+}
+
+.ss-login .login_if_lpl a:hover {
+  background: transparent;
+  color: var(--ss-color-navy) !important;
 }
 
 .chk_box,
@@ -228,7 +532,7 @@
 
 .register th,
 .register td {
-  border: 1px solid var(--ss-color-border, #d9dee8);
+  border: 1px solid var(--ss-color-border);
   padding: 10px;
   text-align: left;
   vertical-align: top;
@@ -238,13 +542,13 @@
   width: min(100% - 24px, 560px);
   padding: 0;
   border: 0;
-  border-radius: var(--ss-radius-lg, 12px);
+  border-radius: var(--ss-radius-lg);
   background: transparent;
-  color: var(--ss-color-text, #1e2124);
+  color: var(--ss-color-text);
 }
 
 #consentDialog::backdrop {
-  background: rgba(30, 33, 36, 0.45);
+  background: var(--ss-color-overlay-dark);
   backdrop-filter: blur(5px);
 }
 
@@ -253,9 +557,9 @@
   width: 100%;
   max-height: min(90vh, 720px);
   overflow: hidden;
-  border: 1px solid var(--ss-color-border, #d9dee8);
-  border-radius: var(--ss-radius-lg, 12px);
-  background: #fff;
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-lg);
+  background: var(--ss-color-surface);
 }
 
 .cd-head {
@@ -274,10 +578,10 @@
 .cd-body {
   max-height: 500px;
   overflow-y: auto;
-  border-top: 1px solid var(--ss-color-border, #d9dee8);
-  border-bottom: 1px solid var(--ss-color-border, #d9dee8);
+  border-top: 1px solid var(--ss-color-border);
+  border-bottom: 1px solid var(--ss-color-border);
   padding: 20px;
-  color: var(--ss-color-text, #1e2124);
+  color: var(--ss-color-text);
   font-size: 1rem;
   line-height: 1.65;
 }
@@ -295,7 +599,7 @@
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  border-radius: var(--ss-radius-md, 8px);
+  border-radius: var(--ss-radius-md);
   padding: 8px 16px;
   font: inherit;
   font-weight: 800;
@@ -303,15 +607,15 @@
 }
 
 .cd-actions .cd-agree {
-  border: 1px solid var(--ss-color-primary, #1e5aa8);
-  background: var(--ss-color-primary, #1e5aa8);
-  color: #fff;
+  border: 1px solid var(--ss-color-primary);
+  background: var(--ss-color-primary);
+  color: var(--ss-color-white);
 }
 
 .cd-actions .cd-close {
-  border: 1px solid var(--ss-color-border-strong, #c7cedb);
-  background: #fff;
-  color: var(--ss-color-text, #1e2124);
+  border: 1px solid var(--ss-color-border-strong);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-text);
 }
 
 @media (max-width: 430px) {
@@ -326,9 +630,26 @@
   .mbskin_box,
   .mbskin > form,
   .register form,
+  .ss-register-closed-card,
   .member_cert_refresh form,
   .new_win_con {
     padding: 18px;
+  }
+
+  .ss-register-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .ss-register-steps li {
+    min-height: 0;
+  }
+
+  .ss-register-closed-card {
+    padding: 28px 18px 18px;
+  }
+
+  #find_info .new_win_con {
+    padding: 28px 18px 18px;
   }
 
   .btn_submit,
@@ -337,5 +658,10 @@
   .login_if_lpl a,
   .cd-actions button {
     width: 100%;
+  }
+
+  .ss-login-links p:first-child a {
+    display: block;
+    margin-top: 4px;
   }
 }

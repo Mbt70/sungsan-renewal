@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 if ((Test-Path $targetPath) -and -not $Force) {
     Write-Host "$targetPath already exists. Use -Force to rebuild it."
     & (Join-Path $PSScriptRoot "overlay.ps1") -Target $Target
-    exit 0
+    return
 }
 
 if (-not (Test-Path $zipPath)) {

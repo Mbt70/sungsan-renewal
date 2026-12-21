@@ -56,7 +56,9 @@ const MEMBER_INSERT_FIELDS = Object.freeze([
 ]);
 
 function escapeSqlString(value) {
-  return String(value ?? '').replaceAll("'", "''");
+  // Escape backslashes before quotes: MariaDB treats '\' as an escape char by default, so an
+  // unescaped backslash in content would consume the following quote and break the statement.
+  return String(value ?? '').replaceAll('\\', '\\\\').replaceAll("'", "''");
 }
 
 function readField(row, key, fallback = '') {
@@ -144,6 +146,11 @@ export function mapLegacyMemberRow(row) {
   };
 }
 
+// On a duplicate mb_id (e.g. an account that already exists on the target site such as the
+// current super admin), never overwrite the existing password or privilege level. New legacy
+// members are still inserted with a blank password (forcing a reset) and their mapped level.
+const MEMBER_PRESERVED_ON_DUPLICATE = Object.freeze(['mb_id', 'mb_password', 'mb_level']);
+
 export function buildMemberInsertSql(mappedMember, { tablePrefix = 'g5_' } = {}) {
   if (!mappedMember?.fields) {
     throw new Error('mappedMember must contain fields');
@@ -154,7 +161,7 @@ export function buildMemberInsertSql(mappedMember, { tablePrefix = 'g5_' } = {})
     .map((field) => `'${escapeSqlString(mappedMember.fields[field])}'`)
     .join(', ');
   const updates = MEMBER_INSERT_FIELDS
-    .filter((field) => field !== 'mb_id')
+    .filter((field) => !MEMBER_PRESERVED_ON_DUPLICATE.includes(field))
     .map((field) => `\`${field}\` = VALUES(\`${field}\`)`)
     .join(', ');
 

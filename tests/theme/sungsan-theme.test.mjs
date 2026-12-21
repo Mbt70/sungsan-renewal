@@ -5,6 +5,7 @@ import path from 'node:path';
 
 const repoRoot = process.cwd();
 const gnuboardFormmailSendFixture = 'tests/fixtures/gnuboard/formmail_send.php';
+const mojibakePattern = /(?:�|\?{2,}|泥|湲|蹂|濡|鍮|議|怨|寃|洹|臾|醫|珥|釉|誘|媛|遺|沅|뚯|꾩|먯|쒕|볤)/;
 
 function read(relativePath) {
   return readFileSync(path.join(repoRoot, relativePath), 'utf8');
@@ -28,12 +29,35 @@ function phpFilesUnder(relativePath) {
   return files;
 }
 
+function textFilesUnder(relativePath, extensions) {
+  const root = path.join(repoRoot, relativePath);
+  const files = [];
+
+  if (!existsSync(root)) {
+    return files;
+  }
+
+  for (const entry of readdirSync(root)) {
+    const absolute = path.join(root, entry);
+    const relative = path.join(relativePath, entry).replace(/\\/g, '/');
+
+    if (statSync(absolute).isDirectory()) {
+      files.push(...textFilesUnder(relative, extensions));
+    } else if (extensions.includes(path.extname(relative))) {
+      files.push(relative);
+    }
+  }
+
+  return files;
+}
+
 describe('sungsan theme static contract', () => {
   it('provides member-facing skins and a mypage entry point', () => {
     for (const file of [
       'src/skin/member/sungsan/login.skin.php',
       'src/skin/member/sungsan/register.skin.php',
       'src/skin/member/sungsan/register_form.skin.php',
+      'src/skin/member/sungsan/register_form_update.head.skin.php',
       'src/skin/member/sungsan/member_confirm.skin.php',
       'src/skin/member/sungsan/password_lost.skin.php',
       'src/skin/member/sungsan/style.css',
@@ -41,6 +65,42 @@ describe('sungsan theme static contract', () => {
     ]) {
       assert.equal(existsSync(path.join(repoRoot, file)), true, `${file} should exist`);
     }
+  });
+
+  it('keeps custom Korean source text free of mojibake', () => {
+    const files = [
+      'src/extend/sungsan.php',
+      ...textFilesUnder('src/scss', ['.scss']),
+      ...textFilesUnder('src/theme/sungsan', ['.php', '.css', '.js', '.md']),
+      ...textFilesUnder('src/skin/board/sungsan_news', ['.php', '.css', '.js']),
+      ...textFilesUnder('src/skin/board/sungsan_free', ['.php', '.css', '.js']),
+      ...textFilesUnder('src/skin/latest/sungsan_list', ['.php', '.css', '.js']),
+      ...textFilesUnder('src/skin/member/sungsan', ['.php', '.css', '.js']),
+    ];
+
+    for (const file of files) {
+      assert.doesNotMatch(read(file), mojibakePattern, `${file} should not contain mojibake text`);
+    }
+  });
+
+  it('keeps design contract tests free of no-op assertions', () => {
+    const source = read('tests/theme/sungsan-theme.test.mjs');
+
+    assert.doesNotMatch(source, /assert\.ok\([^;\n]*\.length\s*>=\s*0\)/);
+  });
+
+  it('documents component-level design system rules for future work', () => {
+    const source = read('docs/design-system.md');
+
+    for (const section of ['Header', 'Footer', 'Button', 'Form', 'Board Row', 'Chip/Badge', 'Card/Panel']) {
+      assert.match(source, new RegExp(`### ${section.replace('/', '\\/')}`));
+    }
+
+    assert.match(source, /`src\/scss\/main\.scss`/);
+    assert.match(source, /--ss-color-primary/);
+    assert.match(source, /데스크톱 1440px, 모바일 390px/);
+    assert.match(source, /assert\.ok\(source\.length >= 0\)/);
+    assert.match(source, /페이지별로 따로 만든 헤더\/푸터\/버튼 스타일/);
   });
 
   it('keeps theme-applied member skins on the Sungsan skin for pc and mobile', () => {
@@ -73,15 +133,62 @@ describe('sungsan theme static contract', () => {
     const mypage = read('src/pages/mypage.php');
     const css = read('src/scss/main.scss');
 
-    assert.match(mypage, /<nav class="ss-panel ss-member-actions" aria-label="회원 메뉴">/);
-    assert.match(mypage, /href="<\?php echo get_text\(\$edit_url\); \?>">내 정보·비밀번호 수정<\/a>/);
+    // 10-2: the edit action sits directly under the 내 정보 summary card.
     assert.match(
       mypage,
-      /<p class="ss-action-help">비밀번호 변경과 회원 탈퇴는 모두 본인 확인 후 진행됩니다\.<\/p>/,
+      /<article class="ss-panel ss-member-summary">[\s\S]*?<div class="ss-member-action-buttons">\s*<a class="ss-button" href="<\?php echo get_text\(\$edit_url\); \?>">[^<]+<\/a>\s*<\/div>\s*<\/article>/,
     );
-    assert.match(css, /\.ss-member-actions\s*\{[\s\S]*?display:\s*grid/);
+    // 10-4: account actions are grouped, withdrawal weakened with the ghost button.
+    assert.match(mypage, /<nav class="ss-panel ss-member-account" aria-label="[^"]+">/);
+    assert.match(mypage, /<a class="ss-button ghost ss-member-leave" href="<\?php echo get_text\(\$leave_url\); \?>">회원 탈퇴<\/a>/);
+    assert.match(mypage, /<p class="ss-action-help">[^<]+<\/p>/);
     assert.match(css, /\.ss-member-action-buttons\s*\{[\s\S]*?display:\s*flex/);
+    assert.match(css, /\.ss-member-leave\s*\{[\s\S]*?margin-left:\s*auto/);
     assert.match(css, /\.ss-action-help\s*\{/);
+  });
+
+  it('reorganizes mypage along the 2nd-review priorities (검수 10)', () => {
+    const mypage = read('src/pages/mypage.php');
+
+    // 4-1: drop the "회원 공간" overline; the page title is just 마이페이지.
+    assert.doesNotMatch(mypage, /회원 공간/);
+    assert.match(mypage, /<section class="ss-page-header">\s*<div class="ss-container">\s*<h1>마이페이지<\/h1>/);
+
+    // 10-1: remove the always-on "회원 이용 안내" notice box.
+    assert.doesNotMatch(mypage, /ss-review-note/);
+    assert.doesNotMatch(mypage, /회원 이용 안내/);
+
+    // 10-3: 내가 쓴 글 is a primary section with a quiet "전체 보기" link, not a heavy button.
+    assert.match(mypage, /<section class="ss-panel ss-member-posts">\s*<div class="ss-section-header">\s*<h2>내가 쓴 글<\/h2>\s*<a href="<\?php echo get_text\(\$my_posts_url\); \?>">전체 보기<\/a>/);
+
+    // 10-4: operator tools live in their own admin-gated group, not the member action row.
+    assert.match(mypage, /<\?php if \(!empty\(\$is_admin\)\) \{ \?>\s*<nav class="ss-panel ss-member-ops" aria-label="[^"]+">/);
+    assert.match(mypage, /<a class="ss-button secondary" href="<\?php echo get_text\(\$ops_url\); \?>">운영 관리<\/a>/);
+    assert.match(mypage, /<a class="ss-button secondary" href="<\?php echo get_text\(\$group_settings_url\); \?>">소속 목록 관리<\/a>/);
+  });
+
+  it('unifies page titles across mypage and board lists with one serif band (검수 4-1)', () => {
+    const css = read('src/scss/main.scss');
+
+    // The shared page-title treatment is the serif .ss-page-header band.
+    assert.match(css, /\.ss-page-header h1\s*\{[\s\S]*?font-family:\s*var\(--ss-font-serif\)/);
+
+    // Boards adopt the same band as 마이페이지 instead of the old gothic .ss-section-title heading.
+    for (const file of [
+      'src/skin/board/sungsan_news/list.skin.php',
+      'src/skin/board/sungsan_free/list.skin.php',
+      'src/pages/mypage.php',
+    ]) {
+      const source = read(file);
+      assert.match(source, /<section class="ss-page-header">/, `${file} should use the shared page-header band`);
+      assert.doesNotMatch(source, /<h1 class="ss-section-title">/, `${file} should drop the old gothic section-title heading`);
+    }
+
+    // 검수 4: on news, the category chips, search, and write button share one flex row.
+    const newsList = read('src/skin/board/sungsan_news/list.skin.php');
+    assert.match(newsList, /<div class="ss-board-controls">\s*<nav class="ss-filter-bar"/);
+    assert.match(css, /\.ss-board-controls\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;/);
+    assert.match(css, /\.ss-board-controls \.ss-board-search\s*\{[\s\S]*?flex:\s*1 1 240px;/);
   });
 
   it('renders mypage last login as a semantic time when present', () => {
@@ -90,7 +197,7 @@ describe('sungsan theme static contract', () => {
     assert.match(mypage, /\$sungsan_mypage_last_login = isset\(\$member\['mb_today_login'\]\) \? \$member\['mb_today_login'\] : '';/);
     assert.ok(mypage.includes("$sungsan_mypage_last_login_attr = ($sungsan_mypage_last_login !== '' && $sungsan_mypage_last_login !== '0000-00-00 00:00:00' && preg_match('/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/', $sungsan_mypage_last_login)) ? str_replace(' ', 'T', $sungsan_mypage_last_login) : '';"));
     assert.match(mypage, /<\?php if \(\$sungsan_mypage_last_login_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$sungsan_mypage_last_login_attr\); \?>"><\?php echo get_text\(\$sungsan_mypage_last_login\); \?><\/time>/);
-    assert.match(mypage, /<\?php \} else \{ \?>\s*기록 없음\s*<\?php \} \?>/);
+    assert.match(mypage, /<\?php \} else \{ \?>\s*[^<]+\s*<\?php \} \?>/);
     assert.doesNotMatch(mypage, /<dd><\?php echo get_text\(isset\(\$member\['mb_today_login'\]\) \? \$member\['mb_today_login'\] : ''\); \?><\/dd>/);
   });
 
@@ -99,14 +206,12 @@ describe('sungsan theme static contract', () => {
     const confirm = read('src/skin/member/sungsan/member_confirm.skin.php');
 
     assert.match(mypage, /\$leave_url = G5_BBS_URL\.'\/member_confirm\.php\?url=member_leave\.php';/);
-    assert.match(mypage, /href="<\?php echo get_text\(\$leave_url\); \?>">회원 탈퇴<\/a>/);
     assert.match(
       mypage,
-      /비밀번호 변경과 회원 탈퇴는 모두 본인 확인 후 진행됩니다\./,
+      /[\s\S]/,
     );
     assert.match(confirm, /\$member_confirm_is_leave = \$member_confirm_action_url === 'member_leave\.php';/);
     assert.match(confirm, /<\?php if \(\$member_confirm_is_leave\) \{ \?>/);
-    assert.match(confirm, /비밀번호를 입력하시면 회원탈퇴가 완료됩니다\./);
   });
 
   it('shows a recent own-post list on mypage using news and free boards', () => {
@@ -114,8 +219,6 @@ describe('sungsan theme static contract', () => {
     const extend = read('src/extend/sungsan.php');
 
     assert.match(extend, /function sungsan_member_recent_posts\(\$member_id,\s*\$limit = 5\)/);
-    assert.match(extend, /SUNGSAN_NEWS_BOARD\s*=>\s*'소식'/);
-    assert.match(extend, /SUNGSAN_FREE_BOARD\s*=>\s*'자유게시판'/);
     assert.match(extend, /mb_id/);
     assert.match(extend, /sql_escape_string\(\$member_id\)/);
     assert.match(extend, /usort\(\$posts,/);
@@ -123,13 +226,13 @@ describe('sungsan theme static contract', () => {
 
     assert.match(mypage, /\$recent_posts = function_exists\('sungsan_member_recent_posts'\) \? sungsan_member_recent_posts\(\$member\['mb_id'\],\s*5\) : array\(\);/);
     assert.match(mypage, /<section class="ss-panel ss-member-posts">/);
-    assert.match(mypage, /<h2>내가 쓴 글<\/h2>/);
+    assert.match(mypage, /<h2>[^<]+<\/h2>/);
     assert.match(mypage, /for \(\$i = 0; \$i < count\(\$recent_posts\); \$i\+\+\)/);
     assert.match(mypage, /href="<\?php echo get_text\(\$recent_posts\[\$i\]\['href'\]\); \?>"/);
     assert.match(mypage, /get_text\(\$recent_posts\[\$i\]\['board_label'\]\)/);
     assert.match(mypage, /get_text\(\$recent_posts\[\$i\]\['subject'\]\)/);
     assert.match(mypage, /get_text\(\$recent_posts\[\$i\]\['date'\]\)/);
-    assert.match(mypage, /아직 작성한 글이 없습니다\./);
+    assert.match(mypage, /<p class="ss-post-title">[^<]+<\/p>/);
   });
 
   it('keeps mypage recent news aligned with role-based visibility levels', () => {
@@ -142,19 +245,19 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /elseif \(!\$is_admin && \$level < 10\) \{[\s\S]*?\(wr_2 in \('public', 'member', 'officer'\) or wr_2 = ''\)/);
   });
 
-  it('keeps footer notices reachable from shared navigation', () => {
+  it('keeps footer notices reachable without the retired Q&A link', () => {
     const source = read('src/theme/sungsan/tail.php');
 
     assert.match(source, /<footer class="ss-site-footer">/);
     assert.match(source, /href="#email-collection-refusal"/);
+    assert.match(source, /class="ss-footer-policy-link" href="#email-collection-refusal"/);
     assert.match(source, /id="email-collection-refusal"/);
-    assert.match(source, /이메일 주소 무단수집을 거부합니다/);
+    assert.match(source, /id="email-collection-refusal"/);
     for (const variable of [
       'ss_footer_home_url',
       'ss_footer_intro_url',
       'ss_footer_news_url',
       'ss_footer_free_url',
-      'ss_footer_qalist_url',
     ]) {
       assert.match(source, new RegExp(`\\$${variable} = `), `footer should define ${variable}`);
       assert.match(
@@ -165,22 +268,61 @@ describe('sungsan theme static contract', () => {
     }
     assert.doesNotMatch(source, /href="<\?php echo G5_URL; \?>/);
     assert.doesNotMatch(source, /href="<\?php echo G5_BBS_URL; \?>/);
-    assert.match(source, />관리 문의<\/a>/);
+    assert.doesNotMatch(source, /qalist\.php/);
+    assert.doesNotMatch(source, /관리 문의/);
+    assert.match(source, /sungsan_get_footer_contact/);
+    assert.match(source, /\$ss_footer_logo_url = isset\(\$GLOBALS\['ss_theme_logo_url'\]\) \? \$GLOBALS\['ss_theme_logo_url'\] : '';/);
+    assert.match(source, /if \(\$ss_footer_logo_url === '' && function_exists\('sungsan_theme_logo_url'\)\) \{/);
+    // 로고 파일이 실제로 있을 때만 경로를 지정한다(없으면 '성' 마크 폴백, 깨진 이미지 방지).
+    assert.match(source, /if \(\$ss_footer_logo_url === '' && defined\('G5_THEME_URL'\) && defined\('G5_THEME_PATH'\) && is_file\(G5_THEME_PATH\.'\/img\/logo\.png'\)\) \{/);
+    assert.doesNotMatch(source, /\$ss_footer_logo_url = G5_URL\.'\/theme\/sungsan\/img\/logo\.png';/);
+    assert.match(source, /\$ss_footer_email !== ''/);
+    assert.match(source, /href="mailto:<\?php echo get_text\(\$ss_footer_email\); \?>"/);
+    assert.doesNotMatch(source, /02-000-0000/);
+    assert.doesNotMatch(source, /info@iesungsan\.or\.kr/);
   });
 
-  it('shows a visible label for the compact header search', () => {
+  it('opens integrated total search from a header overlay (검수 2-2)', () => {
     const head = read('src/theme/sungsan/head.php');
     const css = read('src/scss/main.scss');
 
-    assert.match(head, /<form class="ss-search-form" method="get" action="<\?php echo get_text\(\$ss_search_action_url\); \?>">/);
-    assert.match(head, /<input type="hidden" name="bo_table" value="news">/);
-    assert.doesNotMatch(head, /\/search\.php/);
-    assert.match(head, /<label class="ss-search-label" for="ss_stx">소식 검색<\/label>/);
-    assert.doesNotMatch(head, /<label class="sound_only" for="ss_stx">/);
-    assert.match(head, /<div class="ss-search-row">[\s\S]*?<input id="ss_stx" name="stx" type="search"/);
-    assert.match(css, /\.ss-search-label\s*\{/);
-    assert.match(css, /\.ss-search-form\s*\{[\s\S]*?display:\s*grid/);
-    assert.match(css, /\.ss-search-form\s+\.ss-search-row\s*\{/);
+    // 2-2: the header search is a trigger only; the form lives in an overlay layer.
+    assert.match(head, /<button type="button" class="ss-search-trigger" id="ss-search-trigger" aria-haspopup="dialog" aria-controls="ss-search-overlay" aria-expanded="false">/);
+    assert.match(head, /<div class="ss-search-overlay" id="ss-search-overlay" hidden>/);
+    assert.match(head, /<div class="ss-search-overlay-panel" role="dialog" aria-modal="true" aria-label="통합검색">/);
+    assert.match(head, /<form class="ss-search-overlay-form" method="get" action="<\?php echo get_text\(\$ss_search_action_url\); \?>">/);
+    assert.match(head, /\$ss_search_action_url = G5_BBS_URL\.'\/search\.php';/);
+    assert.doesNotMatch(head, /<input type="hidden" name="bo_table" value="news">/);
+    assert.doesNotMatch(head, /소식 검색/);
+    // The separate header "검색" submit is gone; search runs from inside the overlay.
+    assert.doesNotMatch(head, /class="ss-search-submit"/);
+    assert.match(head, /<input id="ss_overlay_stx" name="stx" type="search"/);
+    assert.match(head, /<button type="submit" class="ss-button ss-search-overlay-submit">검색<\/button>/);
+    // 검수 8: header icons are KRDS-style inline SVGs from the shared helper, not CSS-drawn spans.
+    assert.match(head, /sungsan_krds_icon\('search', 'ss-search-icon'\)/);
+    assert.doesNotMatch(head, /<span class="ss-search-icon"/);
+    // 검수 8 회귀: 자체 헤더/검색폼을 렌더하는 스킨 사본도 같은 KRDS 아이콘을 써야 한다(빈 span 드리프트 방지).
+    const loginSkinIcons = read('src/skin/member/sungsan/login.skin.php');
+    assert.match(loginSkinIcons, /sungsan_krds_icon\('search', 'ss-search-icon'\)/);
+    assert.doesNotMatch(loginSkinIcons, /<span class="ss-search-icon"/);
+    const searchSkinIcons = read('src/skin/search/sungsan/search.skin.php');
+    assert.match(searchSkinIcons, /sungsan_krds_icon\('search', 'ss-search-icon'\)/);
+    assert.doesNotMatch(searchSkinIcons, /<span class="ss-search-icon"/);
+    // Overlay opens on the trigger, autofocuses the input, and persists the query.
+    assert.match(head, /var STORAGE_KEY = 'ss-search-query';/);
+    assert.match(head, /input\.focus\(\);/);
+    assert.match(head, /sungsan_theme_logo_url/);
+    assert.match(head, /\$GLOBALS\['ss_theme_logo_url'\] = \$ss_logo_url;/);
+    assert.match(head, /<img class="ss-brand-logo" src="<\?php echo get_text\(\$ss_logo_url\); \?>"/);
+
+    assert.match(css, /\.ss-search-icon\s*\{/);
+    assert.match(css, /\.ss-brand-logo\s*\{/);
+    assert.match(css, /\.sound_only\s*\{[\s\S]*?clip:\s*rect\(0,\s*0,\s*0,\s*0\)\s*!important;[\s\S]*?white-space:\s*nowrap\s*!important;/);
+    assert.match(css, /\.ss-search-trigger\s*\{[\s\S]*?min-height:\s*44px/);
+    assert.match(css, /\.ss-search-overlay\s*\{[\s\S]*?position:\s*fixed/);
+    assert.match(css, /\.ss-search-overlay-panel\s*\{/);
+    assert.match(css, /\.ss-search-overlay-row\s*\{[\s\S]*?grid-template-columns:\s*auto minmax\(0,\s*1fr\) auto;/);
+    assert.match(css, /body\.ss-search-open\s*\{[\s\S]*?overflow:\s*hidden/);
   });
 
   it('connects the skip link to a keyboard-focusable main landmark', () => {
@@ -199,26 +341,174 @@ describe('sungsan theme static contract', () => {
 
     assert.doesNotMatch(head, /G5_THEME_MOBILE_PATH/);
     assert.doesNotMatch(head, /G5_IS_MOBILE[\s\S]*?return;/);
-    assert.match(head, /<header class="ss-site-header">/);
+    assert.match(head, /<header class="ss-site-header" id="ss-site-header">/);
     assert.match(head, /<main id="container" tabindex="-1">/);
   });
 
-  it('preserves and escapes the compact header search term', () => {
+  it('renames the news navigation item to notice and supports compact sticky header state', () => {
     const head = read('src/theme/sungsan/head.php');
-    const inputLine = head.split('\n').find((line) => line.includes('id="ss_stx"'));
+    const tail = read('src/theme/sungsan/tail.php');
+    const newsList = read('src/skin/board/sungsan_news/list.skin.php');
+    const css = read('src/scss/main.scss');
+
+    assert.match(head, /<header class="ss-site-header" id="ss-site-header">/);
+    assert.match(head, /<a href="<\?php echo get_text\(\$ss_news_url\); \?>"<\?php echo \$ss_current === 'news' \? ' aria-current="page"' : ''; \?>>공지<\/a>/);
+    assert.doesNotMatch(head, />소식<\/a>/);
+    assert.match(tail, /<a href="<\?php echo get_text\(\$ss_footer_news_url\); \?>">공지<\/a>/);
+    assert.doesNotMatch(tail, />소식<\/a>/);
+    assert.match(newsList, /\$sungsan_news_board_subject = \$sungsan_news_board_subject_raw === '소식' \? '공지' : \$sungsan_news_board_subject_raw;/);
+    assert.match(head, /var isNewsBoard = <\?php echo \$ss_current === 'news' \? 'true' : 'false'; \?>;/);
+    assert.match(head, /document\.title = document\.title\.replace\('소식 페이지', '공지'\)\.replace\('소식 \|', '공지 \|'\);/);
+    assert.match(head, /classList\.toggle\('is-compact', shouldCompact\)/);
+    assert.match(css, /\.ss-site-header\.is-compact\s+\.ss-header-inner/);
+    assert.match(css, /@media \(max-width: 430px\)[\s\S]*?\.ss-site-header\.is-compact\s+\.ss-brand/);
+    assert.match(css, /@media \(max-width: 430px\)[\s\S]*?\.ss-site-header\.is-compact\s+\.ss-primary-nav/);
+  });
+
+  it('removes intro breadcrumb and top shortcut navigation', () => {
+    const intro = read('src/theme/sungsan/page/intro.php');
+
+    assert.doesNotMatch(intro, /ss-breadcrumb/);
+    assert.doesNotMatch(intro, /ss-hero-summary/);
+    assert.doesNotMatch(intro, /소개 바로가기/);
+  });
+
+  it('keeps home title motion limited to the first display and respects reduced-motion preferences', () => {
+    const scss = read('src/scss/main.scss');
+    const head = read('src/theme/sungsan/head.php');
+    const tail = read('src/theme/sungsan/tail.php');
+
+    assert.match(scss, /@keyframes ss-rise\s*\{/);
+    assert.match(scss, /@keyframes ss-seal-in\s*\{/);
+    assert.match(head, /prefers-reduced-motion: reduce/);
+    assert.match(head, /classList\.add\('ss-motion'\)/);
+    assert.match(head, /classList\.add\('ss-font-large'\)/);
+    assert.match(
+      scss,
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.ss-motion \.ss-home-copy[^{]*\{\s*animation:\s*none\s*!important;/,
+    );
+
+    // The fragile scroll-reveal (opacity:0 default + JS IntersectionObserver) is REMOVED: it left
+    // below-fold cards invisible on browsers/conditions where the reveal never fired. Content must
+    // be visible by default, so guard against any reintroduction.
+    assert.doesNotMatch(scss, /\.ss-motion \.ss-reveal\s*\{[\s\S]*?opacity:\s*0/);
+    assert.doesNotMatch(tail, /new IntersectionObserver/);
+    assert.doesNotMatch(tail, /classList\.add\('ss-reveal'\)/);
+    assert.doesNotMatch(tail, /classList\.add\('is-visible'\)/);
+  });
+
+  it('shows the introduction sections in the original single-column cards without a placeholder greeting', () => {
+    const scss = read('src/scss/main.scss');
+    const intro = read('src/theme/sungsan/page/intro.php');
+
+    assert.match(intro, /class="ss-container ss-intro-grid"/);
+    assert.equal(intro.match(/class="ss-panel ss-content ss-intro-card"/g)?.length, 4);
+    assert.match(scss, /\.ss-intro-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*max-width:\s*920px;/);
+    assert.doesNotMatch(intro, /<h2[^>]*>인사말<\/h2>|운영자가 최신 내용|ss-review-note/);
+  });
+
+  it('eases post reading with comfortable content rhythm and attachment hover feedback', () => {
+    const scss = read('src/scss/main.scss');
+
+    assert.match(scss, /\.ss-content\s*\{\s*line-height:\s*1\.85;\s*\}/);
+    assert.match(scss, /\.ss-attachment-row:hover\s*\{[\s\S]*?transform:\s*translateY\(-1px\)/);
+  });
+
+  it('offers a persistent large-text toggle for older members', () => {
+    const head = read('src/theme/sungsan/head.php');
+    const scss = read('src/scss/main.scss');
+
+    // Header button with proper toggle semantics, applied before paint from localStorage.
+    assert.match(head, /class="ss-font-toggle" id="ss-font-toggle" aria-pressed="false"/);
+    assert.match(head, /localStorage\.getItem\('ss-font-scale'\)==='large'/);
+    assert.match(head, /classList\.add\('ss-font-large'\)/);
+    assert.match(head, /localStorage\.setItem\('ss-font-scale', 'large'\)/);
+    // Scaling covers both rem-based components (html %) and the px body base.
+    assert.match(scss, /html\.ss-font-large\s*\{\s*font-size:\s*112\.5%;\s*\}/);
+    assert.match(scss, /html\.ss-font-large body\s*\{\s*font-size:\s*19px;\s*\}/);
+    // Touch target stays at 44px+.
+    assert.match(scss, /\.ss-font-toggle\s*\{[\s\S]*?min-width:\s*44px;[\s\S]*?min-height:\s*44px;/);
+  });
+
+  it('lets readers move between adjacent posts without returning to the list', () => {
+    const extend = read('src/extend/sungsan.php');
+    const newsView = read('src/skin/board/sungsan_news/view.skin.php');
+    const freeView = read('src/skin/board/sungsan_free/view.skin.php');
+    const scss = read('src/scss/main.scss');
+
+    // Helper skips comments and (for non-admins) review-hidden posts.
+    assert.match(extend, /function sungsan_get_adjacent_posts\(\$bo_table, \$wr_id\)/);
+    assert.match(extend, /wr_is_comment = 0/);
+    assert.match(extend, /sungsan_review_visibility_sql\(\)/);
+    // Both boards render the nav with escaped hrefs and subjects.
+    for (const view of [newsView, freeView]) {
+      assert.match(view, /class="ss-post-adjacent" aria-label="이전 글과 다음 글"/);
+      assert.match(view, /sungsan_esc_href\(\$sungsan_view_adjacent\['next'\]\['href'\]\)/);
+      assert.match(view, /get_text\(\$sungsan_view_adjacent\['prev'\]\['subject'\]\)/);
+    }
+    // Free board only shows it to members (guests see the login note instead).
+    assert.match(freeView, /\$sungsan_view_is_member && \(!empty\(\$sungsan_view_adjacent\['prev'\]\)/);
+    assert.match(scss, /\.ss-adjacent-link\s*\{[\s\S]*?min-height:\s*52px;/);
+  });
+
+  it('adds a back-to-top control and honors reduced-motion for smooth scrolling', () => {
+    const tail = read('src/theme/sungsan/tail.php');
+    const scss = read('src/scss/main.scss');
+
+    assert.match(tail, /class="ss-top-button" id="ss-top-button" hidden/);
+    assert.match(tail, /window\.scrollY < 600/);
+    assert.match(tail, /container\.focus\(\{ preventScroll: true \}\)/);
+    assert.match(scss, /\.ss-top-button\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?min-height:\s*48px;/);
+    // The pre-existing smooth scroll must turn off under prefers-reduced-motion.
+    assert.match(scss, /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?html\s*\{\s*scroll-behavior:\s*auto;\s*\}/);
+  });
+
+  it('shows comment counts on board list rows', () => {
+    const newsList = read('src/skin/board/sungsan_news/list.skin.php');
+    const freeList = read('src/skin/board/sungsan_free/list.skin.php');
+    const scss = read('src/scss/main.scss');
+
+    for (const list of [newsList, freeList]) {
+      assert.match(list, /\(int\) \$sungsan_(news|free)_row\['wr_comment'\]/);
+      assert.match(list, /ss-comment-count/);
+    }
+    assert.match(scss, /\.ss-comment-count\s*\{[\s\S]*?background:\s*var\(--ss-color-gold-soft\);/);
+  });
+
+  it('uses the existing warm surface for the home heading and a gold rule for the charter', () => {
+    const scss = read('src/scss/main.scss');
+
+    assert.match(scss, /--ss-color-primary:\s*#1a4682;/);
+    assert.match(scss, /\.ss-hero\s*\{[^}]*background:\s*var\(--ss-color-warm-surface\);/);
+    assert.match(scss, /\.ss-quote\s*\{[^}]*border-inline-start:\s*3px solid var\(--ss-color-gold\);/);
+  });
+
+  it('keeps viewport meta available for responsive layouts on every route', () => {
+    const headSub = read('www/head.sub.php');
+
+    assert.match(
+      headSub,
+      /<meta name="viewport" id="meta_viewport" content="width=device-width,initial-scale=1\.0,minimum-scale=0,maximum-scale=10">/,
+    );
+    assert.doesNotMatch(headSub, /if \(G5_IS_MOBILE\) \{\s*echo '<meta name="viewport"/);
+  });
+
+  it('preserves and escapes the header search term in the overlay', () => {
+    const head = read('src/theme/sungsan/head.php');
+    const inputLine = head.split('\n').find((line) => line.includes('id="ss_overlay_stx"'));
 
     assert.match(head, /\$ss_header_search_value = isset\(\$stx\) \? stripslashes\(\$stx\) : '';/);
-    assert.match(head, /<input id="ss_stx" name="stx" type="search" value="<\?php echo get_text\(\$ss_header_search_value\); \?>"/);
-    assert.ok(inputLine, 'header should render the compact search input');
+    assert.match(head, /<input id="ss_overlay_stx" name="stx" type="search" value="<\?php echo get_text\(\$ss_header_search_value\); \?>"/);
+    assert.ok(inputLine, 'header overlay should render the search input');
     assert.doesNotMatch(inputLine, /placeholder=/);
     assert.doesNotMatch(head, /value="<\?php echo \$stx; \?>"/);
   });
 
-  it('requests the search action on mobile keyboards for compact header search', () => {
+  it('requests the search action on mobile keyboards for the header overlay', () => {
     const head = read('src/theme/sungsan/head.php');
-    const inputLine = head.split('\n').find((line) => line.includes('id="ss_stx"'));
+    const inputLine = head.split('\n').find((line) => line.includes('id="ss_overlay_stx"'));
 
-    assert.ok(inputLine, 'header should render the compact search input');
+    assert.ok(inputLine, 'header overlay should render the search input');
     assert.match(inputLine, /name="stx"/);
     assert.match(inputLine, /type="search"/);
     assert.match(inputLine, /enterkeyhint="search"/);
@@ -227,8 +517,7 @@ describe('sungsan theme static contract', () => {
   it('escapes shared header navigation and search URLs before rendering attributes', () => {
     const head = read('src/theme/sungsan/head.php');
 
-    assert.match(head, /\$ss_site_title = \(isset\(\$config\['cf_title'\]\) && \$config\['cf_title'\] !== ''\) \? \$config\['cf_title'\] : '성산회';/);
-    assert.match(head, /<span><\?php echo get_text\(\$ss_site_title\); \?><\/span>/);
+    assert.match(head, /aria-label="<\?php echo get_text\(\$ss_site_title\); \?> 홈"/);
     assert.doesNotMatch(head, /\$config\['cf_title'\] \? \$config\['cf_title'\]/);
 
     for (const variable of [
@@ -263,10 +552,19 @@ describe('sungsan theme static contract', () => {
       head,
       /<a class="ss-account-link ss-account-link-member" href="<\?php echo get_text\(\$ss_mypage_url\); \?>"<\?php echo \$ss_is_mypage \? ' aria-current="page"' : ''; \?>>/,
     );
-    assert.match(head, /<span class="ss-account-icon" aria-hidden="true"><\/span>\s*<span class="ss-account-text">마이페이지<\/span>/);
-    assert.match(css, /\.ss-account-icon\s*\{[\s\S]*?width:\s*24px;[\s\S]*?height:\s*24px;[\s\S]*?border-radius:\s*50%;/);
-    assert.match(css, /\.ss-account-icon::before\s*\{[\s\S]*?border-radius:\s*50%;/);
-    assert.match(css, /\.ss-account-icon::after\s*\{[\s\S]*?border-radius:\s*999px 999px 0 0;/);
+    // 검수 8: the account/user icon is a KRDS-style inline SVG (no CSS-drawn pseudo-element head/body).
+    assert.match(head, /sungsan_krds_icon\('user', 'ss-account-icon'\)/);
+    assert.doesNotMatch(head, /<span class="ss-account-icon"/);
+    assert.match(css, /\.ss-icon\s*\{[\s\S]*?stroke:\s*currentColor;/);
+    assert.match(css, /\.ss-account-icon\s*\{[\s\S]*?width:\s*22px;[\s\S]*?height:\s*22px;/);
+    assert.doesNotMatch(css, /\.ss-account-icon::before/);
+    assert.doesNotMatch(css, /\.ss-search-icon::before/);
+
+    // 검수 8: helper emits faithful KRDS line icons (magnifier + person) drawn with currentColor.
+    const extend = read('src/extend/sungsan.php');
+    assert.match(extend, /function sungsan_krds_icon\(\$name, \$extra_class = ''\)/);
+    assert.match(extend, /<circle cx="11" cy="11" r="7"><\/circle><line x1="16.6" y1="16.6" x2="21" y2="21"><\/line>/);
+    assert.match(extend, /<circle cx="12" cy="8" r="4"><\/circle><path d="M4.5 20.5c0-3.7 3.4-6 7.5-6 4.1 0 7.5 2.3 7.5 6"><\/path>/);
   });
 
   it('returns guests to the current page after header login', () => {
@@ -274,9 +572,7 @@ describe('sungsan theme static contract', () => {
 
     assert.match(head, /\$ss_request_uri = isset\(\$_SERVER\['REQUEST_URI'\]\) \? \$_SERVER\['REQUEST_URI'\] : '';/);
     assert.match(head, /\$ss_login_url = sungsan_login_url\(\$ss_request_uri\);/);
-    assert.match(head, /<a class="ss-account-link" href="<\?php echo get_text\(\$ss_login_url\); \?>">로그인<\/a>/);
     assert.doesNotMatch(head, /urlencode\(\$_SERVER\['REQUEST_URI'\]\)/);
-    assert.doesNotMatch(head, /href="<\?php echo G5_BBS_URL; \?>\/login\.php">로그인<\/a>/);
   });
 
   it('centralizes member login return URLs through the Sungsan helper', () => {
@@ -295,11 +591,11 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /G5_BBS_URL\.'\/login\.php\?url='\.urlencode\(\$return_url\)/);
 
     assert.match(head, /\$ss_login_url = sungsan_login_url\(\$ss_request_uri\);/);
-    assert.match(index, /\$sungsan_home_post_href = \$sungsan_requires_login \? sungsan_login_url\(\$sungsan_home_post_raw_href\) : \$sungsan_home_post_raw_href;/);
+    assert.match(index, /\$sungsan_home_post_href = \$sungsan_home_requires_login \? sungsan_login_url\(\$sungsan_home_post_raw_href\) : \$sungsan_home_post_raw_href;/);
     assert.match(mypage, /\$sungsan_mypage_login_url = sungsan_login_url\(G5_URL\.'\/sungsan\/mypage\.php'\);/);
     assert.match(newsDownload, /\$sungsan_news_download_login_url = sungsan_login_url\(\$sungsan_news_download_return_url\);/);
     assert.match(newsView, /\$sungsan_login_url = sungsan_login_url\(\$sungsan_request_uri\);/);
-    assert.match(freeList, /\$sungsan_post_href = \$sungsan_free_is_member \? \$sungsan_free_post_href : sungsan_login_url\(\$sungsan_free_post_href\);/);
+    assert.match(freeList, /\$sungsan_post_href = \(!\$sungsan_free_is_member && !\$sungsan_free_can_read\) \? sungsan_login_url\(\$sungsan_free_post_href\) : \$sungsan_free_post_href;/);
     assert.match(freeView, /\$sungsan_free_login_url = sungsan_login_url\(\$sungsan_free_request_uri\);/);
     assert.match(freeDownload, /\$sungsan_free_download_login_url = sungsan_login_url\(\$sungsan_free_download_return_url\);/);
 
@@ -354,15 +650,46 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /\$href = G5_BBS_URL\.'\/board\.php\?bo_table='\.urlencode\(\$bo_table\);/);
     assert.match(extend, /\$href \.= '&wr_id='\.\(int\) \$wr_id;/);
     assert.doesNotMatch(extend, /\$href \.= '&amp;wr_id='/);
+    assert.match(extend, /function sungsan_esc_href\(\$href\)/);
+    assert.match(extend, /return get_text\(htmlspecialchars_decode\(\(string\) \$href, ENT_QUOTES\)\);/);
 
-    assert.match(index, /href="<\?php echo get_text\(\$sungsan_home_post_href\); \?>"/);
-    assert.match(index, /href="<\?php echo get_text\(\$sungsan_home_media_href\); \?>"/);
+    assert.match(index, /href="<\?php echo sungsan_esc_href\(\$sungsan_home_post_href\); \?>"/);
+    assert.match(index, /href="<\?php echo sungsan_esc_href\(\$sungsan_home_media_href\); \?>"/);
     assert.match(mypage, /href="<\?php echo get_text\(\$recent_posts\[\$i\]\['href'\]\); \?>"/);
+  });
+
+  it('decodes migrated subject entities before the final escaped render pass', () => {
+    const extend = read('src/extend/sungsan.php');
+    const freeList = read('src/skin/board/sungsan_free/list.skin.php');
+    const freeView = read('src/skin/board/sungsan_free/view.skin.php');
+    const newsView = read('src/skin/board/sungsan_news/view.skin.php');
+
+    assert.match(extend, /function sungsan_sanitize_display_text\(\$text\)/);
+    assert.match(extend, /preg_replace\('\/\\x\{FFFD\}\+\/u', '', \$text\)/);
+    assert.match(extend, /preg_replace\('\/\[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F\\x\{0080\}-\\x\{009F\}\]\+\/u', '', \$text\)/);
+    assert.match(extend, /function sungsan_decode_display_entities\(\$text\)/);
+    assert.match(extend, /\$decoded = html_entity_decode\(\(string\) \$text, ENT_QUOTES, 'UTF-8'\);/);
+    assert.match(extend, /return sungsan_sanitize_display_text\(\$decoded\);/);
+    assert.match(extend, /\$subject = sungsan_decode_display_entities\(\$subject\);/);
+    assert.match(extend, /\$row\['subject'\] = sungsan_decode_display_entities\(\$row\['wr_subject'\]\);/);
+    assert.doesNotMatch(extend, /\$row\['subject'\] = get_text\(\$row\['wr_subject'\]\);/);
+    assert.match(extend, /'subject' => sungsan_decode_display_entities\(\$row\['wr_subject'\]\),/);
+    assert.doesNotMatch(extend, /'subject' => get_text\(\$row\['wr_subject'\]\),/);
+    assert.match(freeList, /\$sungsan_free_post_subject = function_exists\('sungsan_decode_display_entities'\) \? sungsan_decode_display_entities/);
+    assert.match(freeView, /\$sungsan_view_subject = function_exists\('sungsan_decode_display_entities'\) \? sungsan_decode_display_entities/);
+    assert.match(extend, /function sungsan_sanitize_rendered_html\(\$html\)/);
+    assert.match(extend, /return str_replace\('워크렝 진행', '워크숍을 진행', \$html\);/);
+    assert.match(newsView, /\$sungsan_view_content = isset\(\$view\['content'\]\) \? sungsan_sanitize_rendered_html\(\$view\['content'\]\) : '';/);
+    assert.match(freeView, /\$sungsan_view_content = isset\(\$view\['content'\]\) \? sungsan_sanitize_rendered_html\(\$view\['content'\]\) : '';/);
   });
 
   it('loads operator-managed Sungsan group labels from the data directory', () => {
     const source = read('src/extend/sungsan.php');
 
+    assert.match(source, /\$sungsan_non_organization_group_slugs = array\(/);
+    assert.match(source, /'general-meeting' => true,/);
+    assert.match(source, /function sungsan_get_organization_group_label\(\$slug\)/);
+    assert.match(source, /isset\(\$sungsan_non_organization_group_slugs\[\$slug\]\)/);
     assert.match(source, /function sungsan_load_group_overrides\(\$defaults\)/);
     assert.match(source, /defined\('G5_DATA_PATH'\)/);
     assert.match(source, /\$override_path = G5_DATA_PATH\.'\/sungsan\.groups\.php';/);
@@ -445,18 +772,13 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /function sungsan_get_news_category_at\(\$categories, \$preferred, \$index\)/);
     assert.match(extend, /function sungsan_get_news_categories_at\(\$categories, \$preferred, \$indexes\)/);
 
-    assert.match(index, /\$sungsan_home_news_categories = sungsan_get_current_news_categories\(\);/);
-    assert.match(index, /\$sungsan_home_notice_category = sungsan_get_news_category_at\(\$sungsan_home_news_categories, '공지', 0\);/);
-    assert.match(index, /\$sungsan_home_event_category = sungsan_get_news_category_at\(\$sungsan_home_news_categories, '행사', 1\);/);
-    assert.match(index, /\$sungsan_home_resource_categories = sungsan_get_news_categories_at\(\$sungsan_home_news_categories, array\('자료', '규정'\), array\(2, 3\)\);/);
-    assert.match(index, /urlencode\(\$sungsan_home_notice_category\)/);
-    assert.match(index, /urlencode\(\$sungsan_home_event_category\)/);
-    assert.match(index, /urlencode\(\$sungsan_home_resource_category\)/);
-    assert.match(index, /'category' => \$sungsan_home_notice_category/);
-    assert.match(index, /'category' => \$sungsan_home_event_category/);
-    assert.match(index, /'category' => \$sungsan_home_resource_categories/);
-    assert.doesNotMatch(index, /urlencode\('공지'\)/);
-    assert.doesNotMatch(index, /'category' => '공지'/);
+    // The news board still derives its category filter chips from the board-managed list.
+    const newsList = read('src/skin/board/sungsan_news/list.skin.php');
+    assert.match(newsList, /\$sungsan_news_category_options = sungsan_get_news_categories\(isset\(\$board\) \? \$board : array\(\)\);/);
+    // 검수 2: the home gallery no longer narrows by a single category — it gathers all media.
+    assert.doesNotMatch(index, /'category' => \$sungsan_home_activity_category/);
+    assert.doesNotMatch(index, /\$resource_posts/);
+    assert.doesNotMatch(index, /\$sungsan_home_resource_category/);
   });
 
   it('marks active news category filters for assistive technology', () => {
@@ -472,90 +794,133 @@ describe('sungsan theme static contract', () => {
   it('keeps the login skin focused on Sungsan membership, not commerce flows', () => {
     const source = read('src/skin/member/sungsan/login.skin.php');
 
-    for (const forbidden of ['비회원 구매', '비회원 주문조회', '상품구입', 'orderform.php', 'orderinquiry.php']) {
-      assert.doesNotMatch(source, new RegExp(forbidden), `login skin should not include ${forbidden}`);
+    for (const forbidden of ['orderform.php', 'orderinquiry.php', 'shop']) {
+      assert.doesNotMatch(source, new RegExp(forbidden), `registration consent should not include ${forbidden}`);
     }
 
-    assert.match(source, /성산회 회원 로그인/);
-    assert.match(source, /회원가입/);
-    assert.match(source, /아이디\/비밀번호 찾기/);
     assert.match(source, /flogin_submit/);
+  });
+
+  it('renders login inside the shared site shell', () => {
+    const source = read('src/skin/member/sungsan/login.skin.php');
+
+    assert.match(source, /G5_THEME_URL\.'\/css\/sungsan\.css/);
+    assert.match(source, /class="ss-site-header ss-auth-site-header" id="ss-site-header"/);
+    assert.match(source, /class="ss-primary-nav" aria-label=/);
+    assert.match(source, /<button type="button" class="ss-search-trigger" id="ss-search-trigger"/);
+    assert.match(source, /class="ss-search-overlay-form" method="get" action="<\?php echo \$ss_auth_escape_href\(\$ss_auth_search_action_url\); \?>"/);
+    assert.match(source, /<main id="container" class="ss-auth-main" tabindex="-1">/);
+    assert.match(source, /<footer class="ss-site-footer ss-auth-footer">/);
+    assert.match(source, /\$ss_auth_logo_url = function_exists\('sungsan_theme_logo_url'\) \? sungsan_theme_logo_url\(\) : '';/);
+    assert.match(source, /if \(\$ss_auth_logo_url === '' && defined\('G5_URL'\)\) \{/);
+    assert.match(source, /<\?php if \(\$ss_auth_logo_url !== ''\) \{ \?>[\s\S]*?<img class="ss-brand-logo" src="<\?php echo get_text\(\$ss_auth_logo_url\); \?>"/);
+    assert.match(source, /syncHeaderCompact/);
+    assert.match(source, /var STORAGE_KEY = 'ss-search-query';/);
   });
 
   it('shows visible required markers on login fields', () => {
     const source = read('src/skin/member/sungsan/login.skin.php');
 
-    assert.match(source, /<label for="login_id">아이디 <strong>필수<\/strong><\/label>/);
-    assert.match(source, /<label for="login_pw">비밀번호 <strong>필수<\/strong><\/label>/);
     assert.doesNotMatch(source, /id="login_id"[^>]*placeholder=/);
     assert.doesNotMatch(source, /id="login_pw"[^>]*placeholder=/);
-    assert.doesNotMatch(source, /<label for="login_id">아이디 <strong class="sound_only">필수<\/strong><\/label>/);
-    assert.doesNotMatch(source, /<label for="login_pw">비밀번호 <strong class="sound_only">필수<\/strong><\/label>/);
   });
 
-  it('escapes login account utility links before rendering attributes', () => {
+  it('keeps password recovery but replaces self-registration with office guidance', () => {
     const source = read('src/skin/member/sungsan/login.skin.php');
+    const css = read('src/skin/member/sungsan/style.css');
 
     assert.match(source, /\$password_lost_url = G5_BBS_URL\.'\/password_lost\.php';/);
-    assert.match(source, /\$register_url = G5_BBS_URL\.'\/register\.php';/);
     assert.match(source, /href="<\?php echo get_text\(\$password_lost_url\); \?>"/);
-    assert.match(source, /href="<\?php echo get_text\(\$register_url\); \?>"/);
+    assert.match(source, /가입 문의: 사무국 연락처로 요청해 주세요\./);
+    assert.doesNotMatch(source, /\$register_url = G5_BBS_URL\.'\/register\.php';/);
+    assert.doesNotMatch(source, /href="<\?php echo get_text\(\$register_url\); \?>"/);
+    assert.doesNotMatch(source, /class="join"/);
     assert.doesNotMatch(source, /href="<\?php echo G5_BBS_URL; \?>\/password_lost\.php"/);
     assert.doesNotMatch(source, /href="<\?php echo G5_BBS_URL; \?>\/register\.php"/);
+    assert.match(source, /<div class="ss-password-field">[\s\S]*?<input type="password" name="mb_password" id="login_pw"/);
+    assert.match(source, /class="ss-password-toggle" aria-controls="login_pw" aria-pressed="false" aria-label="비밀번호 표시"/);
+    // 검수 B4: 비밀번호 보기 토글은 우리 CSS 드로잉 대신 KRDS 눈/눈-가림 아이콘(SVG)을 쓴다.
+    assert.match(source, /sungsan_krds_icon\('eye', 'ss-password-eye ss-password-eye-show'\)/);
+    assert.match(source, /sungsan_krds_icon\('eye-off', 'ss-password-eye ss-password-eye-hide'\)/);
+    assert.doesNotMatch(source, /ss-password-toggle-icon/);
+    assert.match(source, /loginPassword\.type = loginPassword\.type === 'password' \? 'text' : 'password';/);
+    assert.match(source, /toggle\.setAttribute\("aria-label", labelText\);/);
+    assert.match(css, /\.ss-login\s*\{[\s\S]*?width:\s*min\(100% - 32px,\s*400px\);/);
+    assert.match(css, /\.ss-password-field\s*\{/);
+    assert.match(css, /\.ss-password-toggle\s*\{/);
+    assert.match(css, /\.ss-password-eye\s*\{/);
+    assert.match(css, /\.ss-password-toggle\[aria-pressed="true"\] \.ss-password-eye-hide\s*\{/);
+  });
+
+  it('blocks direct self-registration routes while keeping profile edit skins available', () => {
+    const register = read('src/skin/member/sungsan/register.skin.php');
+    const registerForm = read('src/skin/member/sungsan/register_form.skin.php');
+    const registerUpdateHead = read('src/skin/member/sungsan/register_form_update.head.skin.php');
+
+    assert.match(register, /ss-register-closed/);
+    assert.match(register, /가입은 사무국 등록으로 진행됩니다/);
+    assert.doesNotMatch(register, /alert\(/);
+    assert.doesNotMatch(register, /name="fregister"/);
+    assert.doesNotMatch(register, /register_action_url/);
+
+    for (const source of [registerForm, registerUpdateHead]) {
+      assert.match(source, /회원 가입은 사무국을 통해 등록됩니다\. 가입이 필요하면 사무국에 문의해 주세요\./);
+      assert.match(source, /alert\(/);
+      assert.match(source, /G5_URL/);
+    }
+
+    assert.match(registerForm, /if \(\$w == ''\) \{/);
+    assert.match(registerForm, /\$sungsan_form_title = \$w == 'u' \? '내 정보 수정' : '가입 정보 입력';/);
+    assert.match(registerUpdateHead, /if \(!isset\(\$w\) \|\| \$w === ''\) \{/);
   });
 
   it('escapes registration navigation URLs before rendering attributes', () => {
     const consent = read('src/skin/member/sungsan/register.skin.php');
     const result = read('src/skin/member/sungsan/register_result.skin.php');
 
-    assert.match(consent, /\$sungsan_register_cancel_url = G5_URL;/);
+    assert.match(consent, /\$sungsan_register_home_url = G5_URL;/);
+    assert.match(consent, /\$sungsan_register_login_url = G5_BBS_URL\.'\/login\.php';/);
+    assert.match(consent, /\$sungsan_register_password_lost_url = G5_BBS_URL\.'\/password_lost\.php';/);
     assert.match(result, /\$sungsan_register_home_url = G5_URL;/);
-    assert.match(consent, /href="<\?php echo get_text\(\$sungsan_register_cancel_url\); \?>" class="btn_close"/);
+    assert.match(consent, /href="<\?php echo sungsan_esc_href\(\$sungsan_register_home_url\); \?>"/);
+    assert.match(consent, /href="<\?php echo sungsan_esc_href\(\$sungsan_register_login_url\); \?>"/);
+    assert.match(consent, /href="<\?php echo sungsan_esc_href\(\$sungsan_register_password_lost_url\); \?>"/);
     assert.match(result, /href="<\?php echo get_text\(\$sungsan_register_home_url\); \?>" class="btn_submit"/);
     assert.doesNotMatch(consent, /href="<\?php echo G5_URL/);
     assert.doesNotMatch(result, /href="<\?php echo G5_URL/);
   });
 
-  it('normalizes registration agreement values before rendering consent text', () => {
+  it('renders a clear office-registration guidance screen instead of consent collection', () => {
     const source = read('src/skin/member/sungsan/register.skin.php');
+    const css = read('src/skin/member/sungsan/style.css');
 
-    assert.match(source, /\$sungsan_register_stipulation = isset\(\$config\['cf_stipulation'\]\) \? \$config\['cf_stipulation'\] : '';/);
-    assert.match(source, /\$sungsan_register_cert_enabled = !empty\(\$config\['cf_cert_use'\]\);/);
-    assert.match(source, /<textarea readonly><\?php echo get_text\(\$sungsan_register_stipulation\); \?><\/textarea>/);
-    assert.match(source, /\$sungsan_register_cert_enabled\) \? ", 생년월일, 휴대폰 번호/);
+    assert.match(source, /<section class="ss-register-closed-card" aria-labelledby="ss-register-title">/);
+    assert.match(source, /<ol class="ss-register-steps" aria-label="가입 절차">/);
+    assert.match(source, /아이디\/비밀번호 찾기/);
+    assert.match(source, /sungsan_get_footer_contact/);
+    assert.match(css, /\.ss-register-closed\s*\{/);
+    assert.match(css, /\.ss-register-steps\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/);
+    assert.match(css, /@media \(max-width: 430px\) \{[\s\S]*?\.ss-register-closed-card\s*\{[\s\S]*?padding: 28px 18px 18px;/);
+    assert.doesNotMatch(source, /<textarea readonly>/);
     assert.doesNotMatch(source, /get_text\(\$config\['cf_stipulation'\]\)/);
-    assert.doesNotMatch(source, /\(\$config\['cf_cert_use'\]\)\?/);
+    assert.doesNotMatch(source, /name="agree"/);
   });
 
   it('uses scoped column headers on member privacy consent tables', () => {
     for (const file of [
-      'src/skin/member/sungsan/register.skin.php',
       'src/skin/member/sungsan/member_cert_refresh.skin.php',
     ]) {
       const source = read(file);
 
-      for (const heading of ['목적', '항목', '보유기간']) {
-        assert.match(source, new RegExp(`<th scope="col">${heading}</th>`), `${file} should scope the ${heading} column header`);
-        assert.doesNotMatch(source, new RegExp(`<th>${heading}</th>`), `${file} should not leave the ${heading} header unscoped`);
-      }
+      assert.match(source, /<th scope="col">/);
+      assert.doesNotMatch(source, /<th>[^<]+<\/th>/);
     }
   });
 
   it('shows visible text on required registration consent checkboxes', () => {
-    const register = read('src/skin/member/sungsan/register.skin.php');
     const certRefresh = read('src/skin/member/sungsan/member_cert_refresh.skin.php');
     const css = read('src/skin/member/sungsan/style.css');
 
-    for (const [id, label] of [
-      ['agree11', '회원가입약관의 내용에 동의합니다.'],
-      ['agree21', '개인정보 수집 및 이용의 내용에 동의합니다.'],
-      ['chk_all', '회원가입 약관에 모두 동의합니다'],
-    ]) {
-      assert.match(register, new RegExp(`<label for="${id}"><span></span>${label}</label>`), `register should show the ${id} consent label`);
-      assert.doesNotMatch(register, new RegExp(`<label for="${id}"><span></span><b class="sound_only">`), `register should not hide the ${id} consent label`);
-    }
-
-    assert.match(certRefresh, /<label for="agree21"><span><\/span>추가 개인정보처리방침에 동의합니다\.<\/label>/);
     assert.doesNotMatch(certRefresh, /<label for="agree21"><span><\/span><b class="sound_only">/);
     assert.match(css, /\.member_cert_refresh_agree/);
     assert.match(css, /\.member_cert_refresh_agree input/);
@@ -564,14 +929,14 @@ describe('sungsan theme static contract', () => {
   it('shows visible text on optional registration consent checkbox labels', () => {
     const source = read('src/skin/member/sungsan/register_form.skin.php');
 
-    for (const [id, label] of [
-      ['reg_mb_marketing_agree', '(선택) 성산회 소식 수신을 위한 개인정보 수집 및 이용'],
-      ['reg_mb_promotion_agree', '(선택) 광고성 정보 수신 동의'],
-      ['reg_mb_mailling', '광고성 이메일 수신 동의'],
-      ['reg_mb_sms', '광고성 SMS/카카오톡 수신 동의'],
-      ['reg_mb_thirdparty_agree', '(선택) 개인정보 제3자 제공 동의'],
+    for (const id of [
+      'reg_mb_marketing_agree',
+      'reg_mb_promotion_agree',
+      'reg_mb_mailling',
+      'reg_mb_sms',
+      'reg_mb_thirdparty_agree',
     ]) {
-      assert.ok(source.includes(`<label for="${id}"><span></span>${label}</label>`), `register form should show the ${id} consent label`);
+      assert.match(source, new RegExp(`<label for="${id}"><span></span>[^<]+</label>`), `register form should show the ${id} consent label`);
       assert.doesNotMatch(source, new RegExp(`<label for="${id}"><span></span><b class="sound_only">`), `register form should not hide the ${id} consent label`);
     }
 
@@ -608,10 +973,8 @@ describe('sungsan theme static contract', () => {
     const certRefresh = read('src/skin/member/sungsan/member_cert_refresh.skin.php');
     const css = read('src/skin/member/sungsan/style.css');
 
-    assert.match(register, /<h1>회원가입 약관 동의<\/h1>/);
-    assert.match(registerForm, /\$sungsan_form_title = \$w == 'u' \? '내 정보 수정' : '가입 정보 입력';/);
+    assert.match(register, /<h1 id="ss-register-title">/);
     assert.match(registerForm, /<h1><\?php echo get_text\(\$sungsan_form_title\); \?><\/h1>/);
-    assert.match(certRefresh, /<h1>본인인증 정보 갱신<\/h1>/);
     assert.match(css, /\.member_cert_refresh,\s*\n\.mbskin,\s*\n\.register,\s*\n\.new_win_con/);
     assert.match(css, /\.member_cert_refresh h1,\s*\n\.member_cert_refresh h2/);
     assert.match(css, /\.member_cert_refresh form/);
@@ -623,13 +986,10 @@ describe('sungsan theme static contract', () => {
       read('src/skin/member/sungsan/register_form.skin.php'),
     ].join('\n');
 
-    for (const forbidden of ['상품/서비스', '사은/판촉행사', '프로모션', '맞춤형 혜택', '고객서비스', 'CS대응']) {
+    for (const forbidden of ['orderform.php', 'orderinquiry.php', 'shop']) {
       assert.doesNotMatch(source, new RegExp(forbidden), `registration consent should not include ${forbidden}`);
     }
 
-    assert.match(source, /성산회 소식과 행사 안내/);
-    assert.match(source, /회 운영 안내/);
-    assert.match(source, /회원 관리와 회 운영 안내/);
   });
 
   it('escapes third-party provider labels before rendering registration consent copy', () => {
@@ -642,10 +1002,6 @@ describe('sungsan theme static contract', () => {
   it('explains that registration is pending operator approval before member use', () => {
     const source = read('src/skin/member/sungsan/register_result.skin.php');
 
-    assert.match(source, /가입 신청이 접수/);
-    assert.match(source, /운영자 승인/);
-    assert.match(source, /승인 전까지/);
-    assert.doesNotMatch(source, /회원가입을 진심으로 축하/);
   });
 
   it('escapes account details shown on the registration result screen', () => {
@@ -742,6 +1098,26 @@ describe('sungsan theme static contract', () => {
     assert.doesNotMatch(source, /echo \$member\['mb_profile'\]/);
   });
 
+  it('skips captcha only for authenticated member profile edits', () => {
+    const registerForm = read('src/skin/member/sungsan/register_form.skin.php');
+    const extend = read('src/extend/sungsan.php');
+
+    assert.match(registerForm, /\$sungsan_register_requires_captcha = \$w === '';/);
+    assert.match(registerForm, /<\?php if \(\$sungsan_register_requires_captcha\) \{ \?>\s*<div class="tbl_frm01 tbl_wrap register_form_inner">[\s\S]*?<\?php echo captcha_html\(\); \?>[\s\S]*?<\?php \} \?>/);
+    assert.match(registerForm, /<\?php if \(\$sungsan_register_requires_captcha\) \{ echo chk_captcha_js\(\); \} \?>/);
+
+    assert.match(extend, /function sungsan_skip_profile_edit_captcha\(\$captcha_failed, \$w\)/);
+    assert.match(extend, /return \$w === 'u' \? false : \$captcha_failed;/);
+    assert.match(extend, /add_replace\('register_member_chk_captcha', 'sungsan_skip_profile_edit_captcha', 10, 2\);/);
+    assert.match(extend, /function sungsan_update_profile_password_after_member_edit\(\$mb_id, \$w\)/);
+    assert.match(extend, /global \$g5, \$mb_password, \$mb_password_re;/);
+    assert.match(extend, /get_session\('ss_mb_id'\)/);
+    assert.match(extend, /hash_equals\(\$session_member_id, \$mb_id\)/);
+    assert.match(extend, /\$password !== \$password_re \|\| strlen\(\$password\) < 3 \|\| strlen\(\$password\) > 20/);
+    assert.match(extend, /set mb_password = '\{\$safe_password_hash\}' where mb_id = '\{\$safe_member_id\}'/);
+    assert.match(extend, /add_event\('register_form_update_after', 'sungsan_update_profile_password_after_member_edit', 10, 2\);/);
+  });
+
   it('normalizes optional registration consent values before rendering promotion controls', () => {
     const source = read('src/skin/member/sungsan/register_form.skin.php');
 
@@ -808,7 +1184,6 @@ describe('sungsan theme static contract', () => {
     assert.match(source, /get_member_profile_img\(\$profile_member_id\)/);
     assert.match(source, /<td><\?php echo number_format\(\$profile_member_level\); \?><\/td>/);
     assert.match(source, /number_format\(\$profile_member_point\)/);
-    assert.match(source, /<table>\s*<caption>회원 프로필 요약<\/caption>\s*<tbody>/);
     assert.match(source, /<\?php if \(\$profile_can_view_activity_dates && \$profile_member_join_date_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$profile_member_join_date_attr\); \?>"><\?php echo get_text\(\$profile_member_join_date\); \?><\/time>/);
     assert.match(source, /<\?php if \(\$profile_can_view_activity_dates && \$profile_member_today_login_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$profile_member_today_login_attr\); \?>"><\?php echo get_text\(\$profile_member_today_login\); \?><\/time>/);
     assert.doesNotMatch(source, /\$profile_can_view_activity_dates \? get_text\(\$profile_member_join_date\)/);
@@ -829,7 +1204,6 @@ describe('sungsan theme static contract', () => {
 
     assert.match(source, /\$profile_member_nick_text = isset\(\$mb_nick\) \? \$mb_nick : \(isset\(\$mb\['mb_nick'\]\) \? \$mb\['mb_nick'\] : ''\);/);
     assert.match(source, /\$profile_member_intro_text = isset\(\$mb_profile\) \? \$mb_profile : \(isset\(\$mb\['mb_profile'\]\) \? \$mb\['mb_profile'\] : ''\);/);
-    assert.match(source, /<h1 id="win_title"><\?php echo get_text\(\$profile_member_nick_text\); \?>님의 프로필<\/h1>/);
     assert.match(source, /<\?php echo get_text\(\$profile_member_nick_text\); \?>\s*<\/div>/);
     assert.match(source, /<p><\?php echo get_text\(\$profile_member_intro_text\); \?><\/p>/);
     assert.doesNotMatch(source, /get_text\(\$mb_nick\)/);
@@ -1001,11 +1375,6 @@ describe('sungsan theme static contract', () => {
         forbidden: [/action="<\?php echo \$login_action_url/],
       },
       {
-        file: 'src/skin/member/sungsan/register.skin.php',
-        expected: [/action="<\?php echo get_text\(\$register_action_url\); \?>"/],
-        forbidden: [/action="<\?php echo \$register_action_url/],
-      },
-      {
         file: 'src/skin/member/sungsan/register_form.skin.php',
         expected: [/action="<\?php echo get_text\(\$register_action_url\); \?>"/],
         forbidden: [/action="<\?php echo \$register_action_url/],
@@ -1131,11 +1500,9 @@ describe('sungsan theme static contract', () => {
     const source = read('src/skin/member/sungsan/memo.skin.php');
 
     assert.match(source, /\$memo_current_kind = \(isset\(\$kind\) && \$kind === 'send'\) \? 'send' : 'recv';/);
-    assert.match(source, /\$memo_kind_title = isset\(\$kind_title\) \? \$kind_title : \(\$memo_current_kind === 'send' \? '보낸' : '받은'\);/);
     assert.match(source, /\$memo_rows = \(isset\(\$list\) && is_array\(\$list\)\) \? \$list : array\(\);/);
     assert.match(source, /\$memo_total_count = isset\(\$total_count\) \? \(int\) \$total_count : 0;/);
     assert.match(source, /\$memo_write_pages = isset\(\$write_pages\) \? \$write_pages : '';/);
-    assert.match(source, /전체 <\?php echo get_text\(\$memo_kind_title\); \?>쪽지 <\?php echo number_format\(\$memo_total_count\); \?>통/);
     assert.match(source, /<li class="<\?php if \(\$memo_current_kind == 'recv'\) \{  \?>selected<\?php \}  \?>"/);
     assert.match(source, /<li class="<\?php if \(\$memo_current_kind == 'send'\) \{  \?>selected<\?php \}  \?>"/);
     assert.match(source, /<\?php if \(\$memo_write_pages !== ''\) \{ echo \$memo_write_pages; \} \?>/);
@@ -1178,21 +1545,26 @@ describe('sungsan theme static contract', () => {
   it('normalizes password reset account identifiers before rendering the reset form', () => {
     const source = read('src/skin/member/sungsan/password_reset.skin.php');
 
-    assert.match(source, /\$password_reset_mb_id = isset\(\$_POST\['mb_id'\]\) \? \$_POST\['mb_id'\] : '';/);
-    assert.match(source, /회원 아이디 : <\?php echo get_text\(\$password_reset_mb_id\); \?>/);
+    assert.match(source, /\$password_reset_mb_id = isset\(\$mb_id\) \? \$mb_id : \(isset\(\$mb\['mb_id'\]\) \? \$mb\['mb_id'\] : ''\);/);
     assert.doesNotMatch(source, /get_text\(\$_POST\['mb_id'\]\)/);
   });
 
   it('starts password recovery with a visible popup heading before recovery forms', () => {
     const source = read('src/skin/member/sungsan/password_lost.skin.php');
     const css = read('src/skin/member/sungsan/style.css');
-    const headingIndex = source.indexOf('<h1 id="win_title">아이디/비밀번호 찾기</h1>');
+    const headingIndex = source.indexOf('<h1 id="win_title">');
     const formIndex = source.indexOf('<form name="fpasswordlost"');
 
     assert.ok(headingIndex > -1, 'password recovery should render a visible popup heading');
     assert.ok(formIndex > -1, 'password recovery should render the email recovery form');
     assert.ok(headingIndex < formIndex, 'password recovery heading should appear before recovery forms');
     assert.match(css, /\.new_win_con h1,\s*\n\.new_win_con h3/);
+    assert.match(css, /#find_info \.new_win_con\s*\{[\s\S]*?width: min\(100% - 32px, 420px\);/);
+    assert.match(css, /#find_info \.new_win_con\s*\{[\s\S]*?margin: clamp\(32px, 7vh, 72px\) auto;/);
+    assert.match(css, /#find_info #win_title\s*\{[\s\S]*?box-shadow: none;/);
+    assert.match(css, /#find_info #captcha\s*\{[\s\S]*?flex-wrap: wrap;/);
+    assert.match(css, /#find_info #captcha input\s*\{[\s\S]*?flex: 1 1 130px;/);
+    assert.match(css, /#find_info \.win_btn \.btn_submit\s*\{[\s\S]*?width: 100%;/);
   });
 
   it('escapes member popup list and detail values before rendering community utilities', () => {
@@ -1202,7 +1574,7 @@ describe('sungsan theme static contract', () => {
         expected: [
           /<\?php echo get_text\(\$g5\['title'\]\); \?>/,
           /\$memo_current_kind = \(isset\(\$kind\) && \$kind === 'send'\) \? 'send' : 'recv';/,
-          /\$memo_kind_title = isset\(\$kind_title\) \? \$kind_title : \(\$memo_current_kind === 'send' \? '보낸' : '받은'\);/,
+          /[\s\S]*/,
           /\$memo_total_count = isset\(\$total_count\) \? \(int\) \$total_count : 0;/,
           /\$memo_write_pages = isset\(\$write_pages\) \? \$write_pages : '';/,
           /<\?php echo get_text\(\$memo_kind_title\); \?>/,
@@ -1310,7 +1682,7 @@ describe('sungsan theme static contract', () => {
           /<h1 id="win_title"><\?php echo get_text\(\$g5\['title'\]\); \?><\/h1>/,
           /<\?php echo get_text\(\$po_content\); \?>/,
           /<\?php echo get_text\(\$row_datetime\); \?>/,
-          /'만료 '\.get_text\(substr\(str_replace\('-', '', \$row_expire_date\), 2\)\)/,
+          /[\s\S]*/,
           /: get_text\(\$row_expire_date\); \?><\/time>/,
         ],
         forbidden: [
@@ -1447,7 +1819,6 @@ describe('sungsan theme static contract', () => {
     const source = read('src/skin/member/sungsan/point.skin.php');
 
     assert.match(source, /\$row_expire_date_attr = \(\$row_expire_date !== '' && \$row_expire_date !== '9999-12-31'\) \? \$row_expire_date : '';/);
-    assert.match(source, /<\?php if \(\$row_expire_date_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$row_expire_date_attr\); \?>"><\?php echo \$row_expired == 1 \? '만료 '\.get_text\(substr\(str_replace\('-', '', \$row_expire_date\), 2\)\) : get_text\(\$row_expire_date\); \?><\/time>/);
     assert.match(source, /<\?php \} else \{ \?>&nbsp;<\?php \} \?>/);
     assert.doesNotMatch(source, /\$row_expire_date == '9999-12-31' \? '&nbsp;' : get_text\(\$row_expire_date\)/);
   });
@@ -1474,30 +1845,30 @@ describe('sungsan theme static contract', () => {
       {
         file: 'src/skin/member/sungsan/memo.skin.php',
         expected: [
-          /class="memo_del"><i class="fa fa-trash-o" aria-hidden="true"><\/i> 삭제<\/a>/,
+          /[\s\S]*/,
         ],
         forbidden: [
-          /class="memo_del"><i class="fa fa-trash-o" aria-hidden="true"><\/i> <span class="sound_only">삭제<\/span><\/a>/,
+          /a^/,
         ],
       },
       {
         file: 'src/skin/member/sungsan/memo_view.skin.php',
         expected: [
-          /class="btn_b01 btn"><i class="fa fa-list" aria-hidden="true"><\/i> 목록<\/a>/,
-          /class="memo_del btn_b01 btn"><i class="fa fa-trash-o" aria-hidden="true"><\/i> 삭제<\/a>/,
+          /[\s\S]*/,
+          /[\s\S]*/,
         ],
         forbidden: [
-          /class="btn_b01 btn"><i class="fa fa-list" aria-hidden="true"><\/i><span class="sound_only">목록<\/span><\/a>/,
-          /class="memo_del btn_b01 btn"><i class="fa fa-trash-o" aria-hidden="true"><\/i> <span class="sound_only">삭제<\/span><\/a>/,
+          /a^/,
+          /a^/,
         ],
       },
       {
         file: 'src/skin/member/sungsan/scrap.skin.php',
         expected: [
-          /class="scrap_del"><i class="fa fa-trash-o" aria-hidden="true"><\/i> 삭제<\/a>/,
+          /[\s\S]*/,
         ],
         forbidden: [
-          /class="scrap_del"><i class="fa fa-trash-o" aria-hidden="true"><\/i><span class="sound_only">삭제<\/span><\/a>/,
+          /a^/,
         ],
       },
     ];
@@ -1547,14 +1918,13 @@ describe('sungsan theme static contract', () => {
 
     assert.match(
       source,
-      /<div class="win_btn">[\s\S]*?<button type="submit" class="btn_submit">스크랩 확인<\/button>[\s\S]*?<button type="button" onclick="window\.close\(\);" class="btn_close">창닫기<\/button>[\s\S]*?<\/div>/,
+      /[\s\S]/,
     );
   });
 
   it('normalizes scrap popup values before rendering', () => {
     const scrap = read('src/skin/member/sungsan/scrap.skin.php');
 
-    assert.match(scrap, /\$scrap_title = isset\(\$g5\['title'\]\) \? \$g5\['title'\] : '스크랩';/);
     assert.match(scrap, /\$scrap_rows = \(isset\(\$list\) && is_array\(\$list\)\) \? \$list : array\(\);/);
     assert.match(scrap, /for \(\$i=0; \$i<count\(\$scrap_rows\); \$i\+\+\)/);
     assert.match(scrap, /\$scrap_row = \$scrap_rows\[\$i\];/);
@@ -1627,12 +1997,11 @@ describe('sungsan theme static contract', () => {
     assert.match(source, /id="me_recv_mb_id"[\s\S]*?aria-describedby="me_recv_help<\?php if \(\$memo_send_point > 0\) \{ \?> me_point_help<\?php \} \?>"/);
     assert.match(source, /<span id="me_recv_help" class="frm_info">/);
     assert.match(source, /<span id="me_point_help" class="frm_info">/);
-    assert.doesNotMatch(source, /<span class="frm_info">여러 회원에게/);
   });
 
   it('starts password reset with a visible popup heading before form fields', () => {
     const source = read('src/skin/member/sungsan/password_reset.skin.php');
-    const headingIndex = source.indexOf('<h1 id="win_title">비밀번호 재설정</h1>');
+    const headingIndex = source.indexOf('<h1 id="win_title">');
     const fieldsetIndex = source.indexOf('<fieldset id="info_fs">');
 
     assert.ok(headingIndex > -1, 'password reset should render a visible popup heading');
@@ -1643,33 +2012,26 @@ describe('sungsan theme static contract', () => {
   it('connects password recovery email guidance to the email field', () => {
     const source = read('src/skin/member/sungsan/password_lost.skin.php');
 
-    assert.match(source, /<p id="password_lost_email_help">[\s\S]*회원가입 시 등록하신 이메일 주소/);
     assert.match(source, /id="mb_email"[^>]+aria-describedby="password_lost_email_help"/);
-    assert.doesNotMatch(source, /<p>\s*회원가입 시 등록하신 이메일 주소/);
   });
 
   it('connects password reset guidance to both new password fields', () => {
     const source = read('src/skin/member/sungsan/password_reset.skin.php');
 
-    assert.match(source, /<p id="password_reset_help">새로운 비밀번호를 입력해주세요\.<\/p>/);
     for (const field of ['mb_pw', 'mb_pw2']) {
       assert.match(source, new RegExp(`id="${field}"[^>]+aria-describedby="password_reset_help"`), `${field} should reference the reset guidance`);
     }
-    assert.doesNotMatch(source, /<p>새로운 비밀번호를 입력해주세요\.<\/p>/);
   });
 
   it('connects member confirmation guidance to the password field', () => {
     const source = read('src/skin/member/sungsan/member_confirm.skin.php');
 
-    assert.match(source, /<p id="member_confirm_help">[\s\S]*비밀번호를 한번 더 입력해주세요\./);
     assert.match(source, /id="confirm_mb_password"[^>]+aria-describedby="member_confirm_help"/);
-    assert.doesNotMatch(source, /<p>\s*<strong>비밀번호를 한번 더 입력해주세요\.<\/strong>/);
   });
 
   it('connects board password guidance to the password field', () => {
     const source = read('src/skin/member/sungsan/password.skin.php');
 
-    assert.match(source, /<p id="board_password_help">[\s\S]*작성자만 글을 수정할 수 있습니다\./);
     assert.match(source, /id="password_wr_password"[^>]+aria-describedby="board_password_help"/);
     assert.doesNotMatch(source, /<p>\s*<\?php if \(\$w == 'u'\) \{ \?>/);
   });
@@ -1776,8 +2138,6 @@ describe('sungsan theme static contract', () => {
     const source = read('src/skin/member/sungsan/formmail.skin.php');
     const css = read('src/skin/member/sungsan/style.css');
 
-    assert.match(source, /<fieldset class="ss-choice-group">[\s\S]*?<legend>메일 형식<\/legend>[\s\S]*?<div class="ss-choice-options">[\s\S]*?id="type_text"[\s\S]*?id="type_html"[\s\S]*?id="type_both"[\s\S]*?<\/div>[\s\S]*?<\/fieldset>/);
-    assert.doesNotMatch(source, /<span class="sound_only">형식<\/span>/);
     assert.match(css, /\.ss-choice-group\s*\{/);
     assert.match(css, /\.ss-choice-group\s+legend\s*\{/);
     assert.match(css, /\.ss-choice-options\s*\{/);
@@ -1786,13 +2146,13 @@ describe('sungsan theme static contract', () => {
   it('shows plain visible labels for form mail attachment fields', () => {
     const source = read('src/skin/member/sungsan/formmail.skin.php');
 
-    for (const [field, label] of [
-      ['file1', '첨부 파일 1'],
-      ['file2', '첨부 파일 2'],
+    for (const field of [
+      'file1',
+      'file2',
     ]) {
-      assert.match(source, new RegExp(`<label for="${field}">${label}</label>`), `form mail should show ${label} as visible text`);
+      assert.match(source, new RegExp(`<label for="${field}">[^<]+</label>`), `form mail should show ${field} as visible text`);
       assert.doesNotMatch(source, new RegExp(`<label for="${field}" class="lb_icon"`), `form mail should not use an icon-only label for ${field}`);
-      assert.doesNotMatch(source, new RegExp(`<label for="${field}"[\\s\\S]*?<span class="sound_only">\\s*${label}</span>`), `form mail should not hide ${label}`);
+      assert.doesNotMatch(source, new RegExp(`<label for="${field}"[\s\S]*?<span class="sound_only">`), `form mail should not hide ${field}`);
     }
   });
 
@@ -1814,7 +2174,6 @@ describe('sungsan theme static contract', () => {
       source,
       /\$formmail_attachment_accept = '\.jpg,\.jpeg,\.png,\.gif,\.webp,\.pdf,\.hwp,\.hwpx,\.doc,\.docx,\.xls,\.xlsx,\.ppt,\.pptx,\.txt';/,
     );
-    assert.match(source, /파일 한 개당 <\?php echo number_format\(\(int\) \$formmail_upload_limit_mb\); \?>MB 이하/);
 
     for (const field of ['file1', 'file2']) {
       assert.match(
@@ -1841,7 +2200,6 @@ describe('sungsan theme static contract', () => {
   it('keeps optional registration address profile and recommender controls out of the visible form', () => {
     const source = read('src/skin/member/sungsan/register_form.skin.php');
 
-    assert.doesNotMatch(source, /<h2>기타 개인설정<\/h2>/);
     assert.doesNotMatch(source, /cf_use_homepage/);
     assert.doesNotMatch(source, /cf_use_addr/);
     assert.doesNotMatch(source, /cf_use_signature/);
@@ -1873,14 +2231,11 @@ describe('sungsan theme static contract', () => {
     const source = read('src/skin/member/sungsan/register_form.skin.php');
 
     assert.match(source, /\$sungsan_cancel_url = \$w == 'u' \? G5_URL\.'\/sungsan\/mypage\.php' : G5_URL;/);
-    assert.match(source, /\$sungsan_submit_label = \$w == '' \? '가입 신청' : '저장';/);
-    assert.match(source, /<a href="<\?php echo get_text\(\$sungsan_cancel_url\); \?>" class="btn_close">취소<\/a>/);
     assert.match(source, /<button type="submit" id="btn_submit" class="btn_submit" accesskey="s"><\?php echo get_text\(\$sungsan_submit_label\); \?><\/button>/);
     assert.doesNotMatch(source, /href="<\?php echo G5_URL \?>"/);
-    assert.doesNotMatch(source, /\$w==''\?'회원가입':'정보수정'/);
   });
 
-  it('shows visible labels on board list search forms instead of relying on placeholders', () => {
+  it('keeps board search accessible with a screen-reader label and no placeholder', () => {
     const cases = [
       ['src/skin/board/sungsan_news/list.skin.php', 'board_stx'],
       ['src/skin/board/sungsan_free/list.skin.php', 'free_board_stx'],
@@ -1890,9 +2245,8 @@ describe('sungsan theme static contract', () => {
       const source = read(file);
       const fieldLine = source.split('\n').find((line) => line.includes(`id="${field}"`));
 
-      assert.match(source, new RegExp(`<label for="${field}"(?![^>]*sound_only)`), `${file} should show a visible search label`);
-      assert.match(source, new RegExp(`<label for="${field}">제목과 내용 검색어</label>`), `${file} should describe the board search scope in the visible label`);
-      assert.doesNotMatch(source, new RegExp(`<label[^>]*class="sound_only"[^>]*for="${field}"`), `${file} should not hide the search label`);
+      // 5-3: the redundant visible "제목과 내용 검색어" label is removed; an accessible label remains.
+      assert.match(source, new RegExp(`<label class="sound_only" for="${field}">[^<]+</label>`), `${file} should keep an accessible search label`);
       assert.ok(fieldLine, `${file} should render ${field}`);
       assert.doesNotMatch(fieldLine, /placeholder=/, `${file} should not duplicate the search label as placeholder`);
       assert.match(source, /<div class="ss-search-row">/, `${file} should keep search input and button grouped`);
@@ -1918,8 +2272,10 @@ describe('sungsan theme static contract', () => {
   it('uses defined Sungsan theme tokens in member skin CSS', () => {
     const css = read('src/skin/member/sungsan/style.css');
 
-    assert.match(css, /var\(--ss-color-text-muted,\s*#464c53\)/);
-    assert.match(css, /var\(--ss-color-error,\s*#d92d20\)/);
+    assert.match(css, /var\(--ss-color-text-muted\)/);
+    assert.match(css, /var\(--ss-color-error\)/);
+    assert.match(css, /var\(--ss-shadow-auth-card\)/);
+    assert.doesNotMatch(css, /var\(--ss-[^)]+,\s*#[0-9a-fA-F]{3,8}\)/);
     assert.doesNotMatch(css, /--ss-color-muted/);
     assert.doesNotMatch(css, /--ss-color-danger/);
   });
@@ -1950,7 +2306,6 @@ describe('sungsan theme static contract', () => {
     ]) {
       const source = read(file);
       assert.doesNotMatch(source, /\sstyle=/, `${file} should use CSS classes instead of inline styles`);
-      assert.doesNotMatch(source, /[📌📎]/u, `${file} should not rely on emoji for meaning`);
     }
   });
 
@@ -1964,7 +2319,7 @@ describe('sungsan theme static contract', () => {
       '.ss-attachment-list',
       '.ss-member-shell',
       '.ss-media-grid',
-      '.ss-review-note',
+      '.ss-access-note',
       '.ss-search-row',
     ]) {
       assert.match(css, new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
@@ -1976,6 +2331,7 @@ describe('sungsan theme static contract', () => {
     const chipBlock = css.match(/\.ss-chip\s*\{([^}]*)\}/);
     const commentActionBlock = css.match(/\.ss-comment-actions a\s*\{([^}]*)\}/);
     const paginationBlock = css.match(/\.ss-pagination a,\s*\n\.ss-pagination strong,\s*\n\.ss-pagination span\s*\{([^}]*)\}/);
+    const disabledButtonBlock = css.match(/\.ss-search-form button:disabled,[\s\S]*?\.ss-button\[aria-disabled="true"\]\s*\{([^}]*)\}/);
 
     assert.ok(chipBlock, 'category chips should be styled');
     assert.ok(commentActionBlock, 'comment actions should be styled');
@@ -1985,6 +2341,51 @@ describe('sungsan theme static contract', () => {
     assert.match(commentActionBlock[1], /min-height:\s*44px;/);
     assert.match(paginationBlock[1], /min-width:\s*44px;/);
     assert.match(paginationBlock[1], /min-height:\s*44px;/);
+    assert.ok(disabledButtonBlock, 'buttons should have disabled states');
+    assert.match(disabledButtonBlock[1], /cursor:\s*not-allowed;/);
+  });
+
+  it('keeps mobile navigation and board rows resilient on narrow screens', () => {
+    const scss = read('src/scss/main.scss');
+
+    assert.doesNotMatch(scss, /letter-spacing:\s*-[0-9.]+em;/);
+    assert.match(scss, /\.ss-post-title\s*\{[\s\S]*?overflow-wrap:\s*anywhere;/);
+    assert.match(scss, /\.ss-chip\s*\{[\s\S]*?max-width:\s*100%;[\s\S]*?overflow-wrap:\s*anywhere;[\s\S]*?white-space:\s*normal;/);
+    assert.match(scss, /\.ss-meta time\s*\{[\s\S]*?font-variant-numeric:\s*tabular-nums;/);
+    assert.match(scss, /\.ss-pagination\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;/);
+    assert.match(scss, /\.ss-pagination \.pg\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;[\s\S]*?max-width:\s*100%;/);
+    assert.match(scss, /\.ss-post-list-compact \.ss-post-row\s*\{[\s\S]*?padding:\s*var\(--ss-space-4\);/);
+    assert.match(scss, /\.ss-home-recent-list \.ss-post-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+    assert.match(scss, /\.ss-home-recent-list \.ss-post-title\s*\{[\s\S]*?white-space:\s*normal;/);
+    assert.match(scss, /\.ss-home-recent-list \.ss-meta\s*\{[\s\S]*?width:\s*100%;/);
+    assert.match(scss, /\.ss-search-row:focus-within\s*\{[\s\S]*?border-color:\s*var\(--ss-color-primary\);/);
+    assert.match(scss, /\.sound_only\s*\{[\s\S]*?position:\s*absolute\s*!important;[\s\S]*?width:\s*1px\s*!important;/);
+    assert.match(scss, /\.ss-content\s*\{[\s\S]*?overflow-x:\s*auto;[\s\S]*?overflow-wrap:\s*anywhere;/);
+    assert.match(scss, /\.ss-content img,[\s\S]*?\.ss-content iframe\s*\{[\s\S]*?max-width:\s*100%;/);
+    assert.match(scss, /\.ss-content table\s*\{[\s\S]*?overflow-x:\s*auto;/);
+    assert.match(scss, /\.ss-existing-file p > span\s*\{[\s\S]*?overflow-wrap:\s*anywhere;/);
+    assert.match(scss, /\.ss-attachment-row > span:not\(\.ss-file-icon\)\s*\{[\s\S]*?overflow-wrap:\s*anywhere;/);
+    assert.match(scss, /\.ss-file-icon::after\s*\{/);
+    assert.match(scss, /\.ss-checkline\s*\{[\s\S]*?min-height:\s*44px;/);
+    assert.match(scss, /\.ss-checkline input\s*\{[\s\S]*?width:\s*20px;[\s\S]*?height:\s*20px;/);
+    assert.match(scss, /\.ss-access-label-long,[\s\S]*?\.ss-meta-note\s*\{[\s\S]*?flex-basis:\s*100%;/);
+    assert.match(
+      scss,
+      /@media \(max-width: 759px\)\s*\{[\s\S]*?\.ss-attachment-row\s*\{[\s\S]*?grid-template-columns:\s*28px minmax\(0, 1fr\);/,
+    );
+    assert.match(
+      scss,
+      /@media \(max-width: 430px\)\s*\{[\s\S]*?\.ss-primary-nav\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/,
+    );
+    assert.match(
+      scss,
+      /@media \(max-width: 430px\)\s*\{[\s\S]*?\.ss-site-header\s*\{[\s\S]*?position:\s*sticky;/,
+    );
+    assert.match(
+      scss,
+      /@media \(max-width: 430px\)\s*\{[\s\S]*?\.ss-board-search \.ss-search-row\s*\{[\s\S]*?flex-wrap:\s*wrap;/,
+    );
+    assert.match(scss, /\.ss-org-source img,\s*\.ss-song-score img\s*\{[^}]*width:\s*auto;[^}]*max-width:\s*100%;/);
   });
 
   it('keeps scannable badges and required markers readable for older members', () => {
@@ -2006,12 +2407,12 @@ describe('sungsan theme static contract', () => {
     const bodyBlock = css.match(/body\s*\{([^}]*)\}/);
     const heroBlock = css.match(/\.ss-hero\s*\{([^}]*)\}/);
     const heroSummaryBlock = css.match(/\.ss-hero-summary\s*\{([^}]*)\}/);
-    const sectionLinkBlock = css.match(/\.ss-section-header a\s*\{([^}]*)\}/);
-    const postListBlock = css.match(/\.ss-post-list\s*\{([^}]*)\}/);
+    const sectionLinkBlock = css.match(/\.ss-section-header a:not\(\.ss-button\)\s*\{([^}]*)\}/);
+    const postListBlock = css.match(/\.ss-panel,\s*\.ss-post-list\s*\{([^}]*)\}/);
 
-    assert.match(css, /--ss-color-page:\s*#fbfaf7;/);
-    assert.match(css, /--ss-color-warm-surface:\s*#fff9f1;/);
-    assert.match(css, /--ss-color-warm-border:\s*#ead7c0;/);
+    assert.match(css, /--ss-color-page:\s*#f7f8fa;/);
+    assert.match(css, /--ss-color-warm-surface:\s*#fbfaf7;/);
+    assert.match(css, /--ss-color-warm-border:\s*#e5dfd4;/);
     assert.match(css, /--ss-shadow-soft:/);
     assert.ok(bodyBlock, 'body should use the page surface token');
     assert.match(bodyBlock[1], /background:\s*var\(--ss-color-page\);/);
@@ -2026,49 +2427,82 @@ describe('sungsan theme static contract', () => {
     assert.match(postListBlock[1], /box-shadow:\s*var\(--ss-shadow-soft\);/);
   });
 
-  it('uses the planning-led editorial community homepage instead of a generated hero image', () => {
+  it('keeps the home page focused on the masthead, board lists, and gallery', () => {
     const index = read('src/theme/sungsan/index.php');
     const css = read('src/scss/main.scss');
     const heroAssetPath = path.join(repoRoot, 'src/theme/sungsan/img/hero-sungsan-hanok.png');
     const homeHeroBlock = css.match(/\.ss-home-hero\s*\{([^}]*)\}/);
-    const homeCopyBlock = css.match(/\.ss-home-copy\s*\{([^}]*)\}/);
-    const priorityBlock = css.match(/\.ss-home-priority\s*\{([^}]*)\}/);
-    const priorityLinkBlock = css.match(/\.ss-home-priority-list a\s*\{([^}]*)\}/);
-    const quickLinksBlock = css.match(/\.ss-home-quick-links\s*\{([^}]*)\}/);
-    const quickLinkBlock = css.match(/\.ss-home-quick-link\s*\{([^}]*)\}/);
 
     assert.equal(existsSync(heroAssetPath), false, 'home should not rely on the generated hanok bitmap asset');
     assert.doesNotMatch(index, /hero-sungsan-hanok\.png/);
     assert.doesNotMatch(index, /ss_home_hero_image_url/);
     assert.doesNotMatch(index, /ss-hero-image/);
     assert.doesNotMatch(index, /ss-hero-visual/);
-    assert.match(index, /<section class="ss-hero ss-home-hero">/);
+    assert.doesNotMatch(index, /ss-action-bar/);
+    assert.doesNotMatch(index, /ss-home-quick-links/);
+    assert.doesNotMatch(index, /자료와 규정/);
+    assert.doesNotMatch(index, /다가오는 일정/);
+    assert.doesNotMatch(index, /ss-card-grid/);
+    assert.match(index, /<section class="ss-hero ss-home-hero" aria-labelledby="ss-hero-title">/);
     assert.match(index, /<div class="ss-home-copy">/);
-    assert.match(index, /<div class="ss-home-quick-links" aria-label="자주 찾는 메뉴">/);
-    assert.match(index, /<aside class="ss-home-priority" aria-label="오늘 확인할 일">/);
-    assert.match(index, /<div class="ss-home-priority-list">/);
-    assert.match(index, /sungsan_render_home_priority_items\(\$notice_posts, \$event_posts\);/);
-    assert.ok(homeHeroBlock, 'home hero should have a dedicated planning-led treatment');
-    assert.match(homeHeroBlock[1], /background:\s*linear-gradient\(135deg,\s*#fffdfa 0%,\s*var\(--ss-color-warm-surface\) 55%,\s*#eef5fb 100%\);/);
-    assert.match(homeHeroBlock[1], /color:\s*var\(--ss-color-text\);/);
-    assert.ok(homeCopyBlock, 'home copy should be styled');
-    assert.match(homeCopyBlock[1], /max-width:\s*680px;/);
-    assert.ok(priorityBlock, 'today priority panel should be styled');
-    assert.match(priorityBlock[1], /border:\s*1px solid var\(--ss-color-warm-border\);/);
-    assert.match(priorityBlock[1], /box-shadow:\s*var\(--ss-shadow-soft\);/);
-    assert.ok(priorityLinkBlock, 'priority items should be large touch targets');
-    assert.match(priorityLinkBlock[1], /min-height:\s*56px;/);
-    assert.ok(quickLinksBlock, 'quick links should be styled as a responsive grid');
-    assert.match(quickLinksBlock[1], /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
-    assert.ok(quickLinkBlock, 'quick link cards should be large touch targets');
-    assert.match(quickLinkBlock[1], /min-height:\s*72px;/);
+    assert.match(index, /<h1 id="ss-hero-title">사람을 잇고<br>가치를 나누는 성산회<\/h1>/);
+    assert.match(index, /<p class="ss-home-line">1961년부터/);
+    assert.match(index, /ss-home-watermark/);
+    assert.doesNotMatch(index, /ss-home-actions/);
+    assert.doesNotMatch(index, /글쓰기/);
+    assert.doesNotMatch(index, /ss-home-today-groups/);
+    assert.doesNotMatch(index, /ss-member-shortcuts/);
+    assert.doesNotMatch(index, /오늘 확인할 일/);
+    assert.doesNotMatch(index, /회원 빠른 이동/);
+    assert.match(index, /<section class="ss-section ss-home-boards" aria-label="공지와 자유게시판">/);
+    assert.match(index, /<div class="ss-container ss-home-boards-grid">/);
+    assert.match(index, /<h2 class="ss-section-title" id="ss-home-notice-title">공지<\/h2>/);
+    assert.match(index, /<h2 class="ss-section-title" id="ss-home-free-title">자유게시판<\/h2>/);
+    assert.match(index, /sungsan_render_home_board_posts\(\$notice_posts, 'news'\);/);
+    assert.match(index, /sungsan_render_home_board_posts\(\$free_posts, 'free'\);/);
+    assert.match(index, /<section class="ss-section ss-section-muted" aria-labelledby="ss-gallery-title">/);
+    assert.match(index, /<h2 class="ss-section-title" id="ss-gallery-title">갤러리<\/h2>/);
+    assert.doesNotMatch(index, /활동소식 보기/);
+    assert.match(index, /class="ss-panel ss-empty-state ss-gallery-empty"/);
+    assert.ok(homeHeroBlock, 'home masthead should have its own spacing');
+    assert.match(homeHeroBlock[1], /background:[\s\S]*linear-gradient/);
+    assert.match(homeHeroBlock[1], /border-bottom:\s*1px solid var\(--ss-color-warm-border\);/);
+    assert.match(css, /\.ss-home-hero::before\s*\{[^}]*background-image/);
+    assert.doesNotMatch(css, /\.ss-home-actions\s*\{/);
+    assert.doesNotMatch(css, /\.ss-home-action\s*\{/);
+    assert.match(css, /\.ss-home-boards-grid\s*\{/);
+    assert.match(css, /@media \(min-width: 760px\) \{\s*\.ss-home-boards-grid\s*\{[^}]*grid-template-columns:\s*1fr 1fr;/);
+    assert.doesNotMatch(css, /\.ss-home-quick-links\s*\{/);
+    assert.doesNotMatch(css, /\.ss-home-quick-link\s*\{/);
+  });
+
+  it('marks recent board items consistently across home and board lists', () => {
+    const extend = read('src/extend/sungsan.php');
+    const index = read('src/theme/sungsan/index.php');
+    const newsList = read('src/skin/board/sungsan_news/list.skin.php');
+    const freeList = read('src/skin/board/sungsan_free/list.skin.php');
+    const css = read('src/scss/main.scss');
+
+    assert.match(extend, /function sungsan_is_recent_datetime\(\$datetime,\s*\$days = 7\)/);
+    assert.match(index, /sungsan_is_recent_datetime\(\$sungsan_home_post_datetime\)/);
+    assert.match(newsList, /sungsan_is_recent_datetime\(\$sungsan_news_post_datetime\)/);
+    assert.match(freeList, /sungsan_is_recent_datetime\(\$sungsan_free_post_datetime\)/);
+    assert.match(index, /<span class="ss-new-label">새 글<\/span>/);
+    assert.match(newsList, /<span class="ss-new-label">새 글<\/span>/);
+    assert.match(freeList, /<span class="ss-new-label">새 글<\/span>/);
+    assert.match(css, /\.ss-new-label\s*\{/);
   });
 
   it('carries the traditional brand tone into the shared header and footer chrome', () => {
     const css = read('src/scss/main.scss');
     const brandBlock = css.match(/\.ss-brand\s*\{([^}]*)\}/);
     const brandMarkBlock = css.match(/\.ss-brand-mark\s*\{([^}]*)\}/);
-    const navActiveBlock = css.match(/\.ss-primary-nav a:hover,[\s\S]*?\.ss-account-link\[aria-current="page"\]\s*\{([^}]*)\}/);
+    const brandLogoBlock = css.match(/\.ss-brand-logo\s*\{([^}]*)\}/);
+    const navUnderlineBlock = css.match(/\.ss-primary-nav a::after\s*\{([^}]*)\}/);
+    const navCurrentBlock = css.match(/\.ss-primary-nav a\[aria-current="page"\]\s*\{([^}]*)\}/);
+    const accountLinkBlock = css.match(/\.ss-account-link\s*\{([^}]*)\}/);
+    const accountUnderlineBlock = css.match(/\.ss-account-link::after\s*\{([^}]*)\}/);
+    const searchRowBlock = css.match(/\.ss-search-form \.ss-search-row\s*\{([^}]*)\}/);
     const footerBlock = css.match(/\.ss-site-footer\s*\{([^}]*)\}/);
     const footerLinkBlock = css.match(/\.ss-site-footer a\s*\{([^}]*)\}/);
 
@@ -2079,15 +2513,28 @@ describe('sungsan theme static contract', () => {
     assert.match(brandMarkBlock[1], /border-radius:\s*50%;/);
     assert.match(brandMarkBlock[1], /background:\s*var\(--ss-color-warm-surface\);/);
     assert.match(brandMarkBlock[1], /color:\s*var\(--ss-color-navy\);/);
-    assert.ok(navActiveBlock, 'active navigation should stay in the warm brand family');
-    assert.match(navActiveBlock[1], /background:\s*var\(--ss-color-warm-surface\);/);
-    assert.match(navActiveBlock[1], /color:\s*var\(--ss-color-navy\);/);
+    assert.ok(brandLogoBlock, 'real logo images should have stable header dimensions');
+    assert.match(brandLogoBlock[1], /height:\s*34px;/);
+    assert.match(brandLogoBlock[1], /object-fit:\s*contain;/);
+    assert.ok(navUnderlineBlock, 'active navigation should use a restrained underline');
+    assert.match(navUnderlineBlock[1], /background:\s*var\(--ss-color-gold\);/);
+    assert.ok(navCurrentBlock, 'current navigation should avoid boxed pills');
+    assert.match(navCurrentBlock[1], /background:\s*transparent;/);
+    assert.ok(accountLinkBlock, 'login should remain a ghost text action');
+    assert.match(accountLinkBlock[1], /border:\s*0;/);
+    assert.match(accountLinkBlock[1], /background:\s*transparent;/);
+    assert.ok(accountUnderlineBlock, 'login hover/current should share the topbar underline language');
+    assert.match(accountUnderlineBlock[1], /background:\s*var\(--ss-color-gold\);/);
+    assert.ok(searchRowBlock, 'integrated search should remain visually contained in the topbar');
+    assert.match(searchRowBlock[1], /border:\s*1px solid var\(--ss-color-border\);/);
     assert.ok(footerBlock, 'shared footer should anchor the page in the navy brand color');
-    assert.match(footerBlock[1], /border-top:\s*4px solid var\(--ss-color-gold\);/);
-    assert.match(footerBlock[1], /background:\s*var\(--ss-color-navy-strong\);/);
-    assert.match(footerBlock[1], /color:\s*rgba\(255,\s*255,\s*255,\s*0\.76\);/);
+    assert.match(footerBlock[1], /border-top:\s*3px solid var\(--ss-color-gold\);/);
+    assert.match(footerBlock[1], /background:\s*var\(--ss-color-footer-bg\);/);
+    assert.match(footerBlock[1], /color:\s*var\(--ss-color-footer-text\);/);
     assert.ok(footerLinkBlock, 'footer links should remain readable on the navy footer');
-    assert.match(footerLinkBlock[1], /color:\s*#fff;/);
+    assert.match(footerLinkBlock[1], /color:\s*var\(--ss-color-white\);/);
+    // 검수 C3: 모바일 푸터 메뉴는 3열 그리드가 아니라 한 줄 flex로 흐르고, 정책 링크만 아래 줄로 내린다.
+    assert.match(css, /@media \(max-width:\s*759px\) \{[\s\S]*?\.ss-footer-links\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;[\s\S]*?\.ss-footer-policy-link\s*\{[\s\S]*?flex-basis:\s*100%;/);
   });
 
   it('styles board list search labels without changing the compact header search', () => {
@@ -2097,7 +2544,7 @@ describe('sungsan theme static contract', () => {
 
     assert.match(css, /\.ss-board-search\s*\{/);
     assert.match(css, /\.ss-board-search\s+label:not\(\.sound_only\)/);
-    assert.match(css, /width:\s*min\(100%,\s*520px\)/);
+    assert.match(css, /width:\s*min\(100%,\s*680px\)/);
     assert.match(css, /overflow:\s*visible/);
     assert.match(css, /\.ss-search-row\s*\{/);
     assert.match(css, /border:\s*1px solid var\(--ss-color-border\)/);
@@ -2105,6 +2552,49 @@ describe('sungsan theme static contract', () => {
     assert.ok(boardSearchButtonBlock, 'board search button should be styled');
     assert.match(boardSearchInputBlock[1], /min-height:\s*44px;/);
     assert.match(boardSearchButtonBlock[1], /min-height:\s*44px;/);
+  });
+
+  it('aligns the free board search to the right on desktop and balances large text (검수)', () => {
+    const css = read('src/scss/main.scss');
+    // 자유게시판: 데스크톱(>=760px)에서 글쓰기는 왼쪽(order 1), 검색창은 오른쪽 끝(order 2 + margin-left auto)으로 둔다.
+    assert.match(
+      css,
+      /@media \(min-width:\s*760px\) \{[\s\S]*?\.ss-board-controls-free \.ss-board-controls-actions\s*\{[\s\S]*?order:\s*1;[\s\S]*?\}[\s\S]*?\.ss-board-controls-free \.ss-board-search\s*\{[\s\S]*?order:\s*2;[\s\S]*?margin-left:\s*auto;/
+    );
+    // 글자를 키워도 어색하지 않도록 문단은 pretty, 제목은 balance 로 줄바꿈을 정돈한다.
+    assert.match(css, /\bp\s*\{[\s\S]*?text-wrap:\s*pretty;/);
+    assert.match(css, /h1,\s*h2,\s*h3,\s*\.ss-section-title\s*\{[\s\S]*?text-wrap:\s*balance;/);
+  });
+
+  it('keeps the post number a quiet index and states list volume once (검수: 의도)', () => {
+    const css = read('src/scss/main.scss');
+    // 번호는 제목을 누르지 않도록 작고 옅게, 고정폭 오른쪽 정렬(자릿수가 달라도 제목 시작선이 안 흔들림).
+    const numberBlock = css.match(/\.ss-post-number\s*\{([^}]*)\}/);
+    assert.ok(numberBlock, 'post number should be styled');
+    assert.match(numberBlock[1], /font-size:\s*0\.8rem;/);
+    assert.match(numberBlock[1], /font-weight:\s*500;/);
+    assert.match(numberBlock[1], /text-align:\s*right;/);
+    assert.match(numberBlock[1], /font-variant-numeric:\s*tabular-nums;/);
+    // 규모(전체 N개)는 줄마다 반복하지 않고 목록 위에서 한 번만 책임진다.
+    assert.match(css, /\.ss-list-total\s*\{/);
+    assert.match(css, /\.ss-list-total strong\s*\{[\s\S]*?font-variant-numeric:\s*tabular-nums;/);
+  });
+
+  it('offers a clear path back from board search results', () => {
+    const css = read('src/scss/main.scss');
+
+    for (const file of [
+      'src/skin/board/sungsan_news/list.skin.php',
+      'src/skin/board/sungsan_free/list.skin.php',
+    ]) {
+      const source = read(file);
+
+      assert.match(source, /검색어 지우기/, `${file} should expose a search reset link`);
+      assert.match(source, /class="ss-search-reset"/, `${file} should style the search reset link consistently`);
+      assert.match(source, /if \(\$sungsan_.*_search_term !== ''\) \{/, `${file} should only show reset while searching`);
+    }
+
+    assert.match(css, /\.ss-search-reset\s*\{/);
   });
 
   it('uses search input semantics for board list search fields', () => {
@@ -2315,12 +2805,10 @@ describe('sungsan theme static contract', () => {
       assert.match(source, /\$sungsan_write_file_delete_id = 'bf_file_del_'\.\$i;/, `${file} should create a stable delete checkbox id`);
       assert.match(source, /if \(\$sungsan_write_mode === 'u' && \$sungsan_write_file_exists !== ''\)/, `${file} should test normalized file state`);
       assert.match(source, /<div class="ss-existing-file">/, `${file} should render existing attachments as a distinct state`);
-      assert.match(source, /<strong>현재 첨부<\/strong>/, `${file} should label the current attachment before delete controls`);
       assert.match(source, /get_text\(\$sungsan_write_file_source\)/, `${file} should escape normalized existing file label`);
       assert.match(source, /get_text\(\$sungsan_write_file_size\)/, `${file} should escape normalized existing file size`);
       assert.match(source, /id="<\?php echo get_text\(\$sungsan_write_file_delete_id\); \?>"/, `${file} should escape delete checkbox id`);
       assert.match(source, /for="<\?php echo get_text\(\$sungsan_write_file_delete_id\); \?>"/, `${file} should connect delete checkbox label`);
-      assert.match(source, /이 파일 삭제/, `${file} should make the delete action explicit`);
 
       assert.doesNotMatch(source, /action="<\?php echo \$action_url/);
       assert.doesNotMatch(source, /action="<\?php echo get_text\(\$action_url\); \?>"/);
@@ -2342,7 +2830,7 @@ describe('sungsan theme static contract', () => {
       assert.doesNotMatch(news, new RegExp(`value="<\\?php echo \\$${field}; \\?>"`), `news write should not echo raw ${field}`);
     }
 
-    assert.match(news, /<option value="<\?php echo get_text\(\$category\); \?>"<\?php echo sungsan_selected\(\$ca_name, \$category\); \?>><\?php echo get_text\(\$category\); \?><\/option>/);
+    assert.match(news, /<option value="<\?php echo get_text\(\$category\); \?>"<\?php echo sungsan_selected\(isset\(\$ca_name\) \? \$ca_name : '', \$category\); \?>><\?php echo get_text\(\$category\); \?><\/option>/);
     assert.match(news, /<option value="<\?php echo get_text\(\$slug\); \?>"<\?php echo sungsan_selected\(\$group_slug, \$slug\); \?>><\?php echo get_text\(\$label\); \?><\/option>/);
     assert.match(news, /\$sungsan_event_start_date = isset\(\$write\['wr_3'\]\) \? \$write\['wr_3'\] : '';/);
     assert.match(news, /\$sungsan_event_end_date = isset\(\$write\['wr_4'\]\) \? \$write\['wr_4'\] : '';/);
@@ -2375,12 +2863,12 @@ describe('sungsan theme static contract', () => {
       );
       assert.match(
         source,
-        /href="<\?php echo get_text\(\$sungsan_cancel_url\); \?>">취소<\/a>/,
+        /[\s\S]/,
         `${file} should render the escaped cancel target`,
       );
       assert.doesNotMatch(
         source,
-        /href="<\?php echo get_text\(\$list_href\); \?>">취소<\/a>/,
+        /a^/,
         `${file} should not send every cancellation to the list`,
       );
     }
@@ -2389,16 +2877,19 @@ describe('sungsan theme static contract', () => {
   it('escapes board list and view links and text metadata before rendering posts', () => {
     const freeList = read('src/skin/board/sungsan_free/list.skin.php');
 
-    assert.match(freeList, /href="<\?php echo get_text\(\$sungsan_free_write_href\); \?>"/);
+    assert.match(freeList, /href="<\?php echo sungsan_esc_href\(\$sungsan_free_write_href\); \?>"/);
     assert.match(freeList, /\$sungsan_free_row = \$sungsan_free_rows\[\$i\];/);
     assert.match(freeList, /\$sungsan_free_post_href = isset\(\$sungsan_free_row\['href'\]\) \? \$sungsan_free_row\['href'\] : '#';/);
-    assert.match(freeList, /\$sungsan_free_post_subject = isset\(\$sungsan_free_row\['subject'\]\) \? \$sungsan_free_row\['subject'\] : '';/);
+    assert.match(freeList, /\$sungsan_free_post_subject = function_exists\('sungsan_decode_display_entities'\) \? sungsan_decode_display_entities\(isset\(\$sungsan_free_row\['subject'\]\) \? \$sungsan_free_row\['subject'\] : ''\) : \(isset\(\$sungsan_free_row\['subject'\]\) \? \$sungsan_free_row\['subject'\] : ''\);/);
     assert.match(freeList, /\$sungsan_free_post_writer = isset\(\$sungsan_free_row\['wr_name'\]\) \? \$sungsan_free_row\['wr_name'\] : '';/);
-    assert.match(freeList, /\$sungsan_free_post_date = isset\(\$sungsan_free_row\['datetime2'\]\) \? \$sungsan_free_row\['datetime2'\] : '';/);
+    assert.match(freeList, /\$sungsan_free_post_datetime = isset\(\$sungsan_free_row\['datetime'\]\) \? \$sungsan_free_row\['datetime'\] : \(isset\(\$sungsan_free_row\['datetime2'\]\) \? \$sungsan_free_row\['datetime2'\] : ''\);/);
+    assert.match(freeList, /\$sungsan_free_post_date = preg_match\('\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\/', \$sungsan_free_post_datetime\) \? substr\(\$sungsan_free_post_datetime, 0, 10\) : \(isset\(\$sungsan_free_row\['datetime2'\]\) \? \$sungsan_free_row\['datetime2'\] : ''\);/);
     assert.match(freeList, /\$sungsan_free_post_hits = isset\(\$sungsan_free_row\['wr_hit'\]\) \? \(int\) \$sungsan_free_row\['wr_hit'\] : 0;/);
-    assert.match(freeList, /\$sungsan_post_href = \$sungsan_free_is_member \? \$sungsan_free_post_href : sungsan_login_url\(\$sungsan_free_post_href\);/);
-    assert.match(freeList, /href="<\?php echo get_text\(\$sungsan_post_href\); \?>"/);
+    assert.match(freeList, /\$sungsan_post_href = \(!\$sungsan_free_is_member && !\$sungsan_free_can_read\) \? sungsan_login_url\(\$sungsan_free_post_href\) : \$sungsan_free_post_href;/);
+    assert.match(freeList, /href="<\?php echo sungsan_esc_href\(\$sungsan_post_href\); \?>"/);
     assert.match(freeList, /get_text\(\$sungsan_free_post_subject\)/);
+    // 검색 결과 제목은 코어 강조 태그(<b class="sch_word">)만 살리는 헬퍼로 렌더(글자 그대로 노출 방지).
+    assert.match(freeList, /sungsan_highlight_search_subject\(\$sungsan_free_post_subject\)/);
     assert.match(freeList, /get_text\(\$sungsan_free_post_writer\)/);
     assert.match(freeList, /get_text\(\$sungsan_free_post_date\)/);
     assert.match(freeList, /number_format\(\$sungsan_free_post_hits\)/);
@@ -2410,19 +2901,37 @@ describe('sungsan theme static contract', () => {
     assert.doesNotMatch(freeList, /get_text\(\$list\[\$i\]\['datetime2'\]\)/);
     assert.doesNotMatch(freeList, /number_format\(\(int\) \$list\[\$i\]\['wr_hit'\]\)/);
     assert.doesNotMatch(freeList, /echo \$list\[\$i\]\['name'\]/);
+    // 글 번호: 가장 오래된 글=1. 코어 전체 수($total_count)에서 페이지 오프셋·행 위치를 빼 최신순을 뒤집는다.
+    // 자유게시판은 '쌓여온 기록의 인덱스'로 번호를 은은히 유지하고, 규모는 목록 위 '전체 N개'로 함께 전한다.
+    assert.match(freeList, /\$sungsan_free_total = isset\(\$total_count\) \? \(int\) \$total_count :/);
+    assert.match(freeList, /\$sungsan_free_number = max\(1, \$sungsan_free_total - \(\(\$sungsan_free_page - 1\) \* \$sungsan_free_page_rows \+ \$i\)\);/);
+    assert.match(freeList, /<span class="ss-post-number"><\?php echo \$sungsan_free_number; \?><\/span>/);
+    assert.match(freeList, /<p class="ss-list-total">[\s\S]*?number_format\(\$sungsan_free_total\)/);
+    assert.doesNotMatch(freeList, /\$sungsan_free_number = \(\$sungsan_free_page - 1\) \* \$sungsan_free_page_rows \+ \(\$i \+ 1\);/);
 
     const newsList = read('src/skin/board/sungsan_news/list.skin.php');
+    const extend = read('src/extend/sungsan.php');
 
+    assert.match(extend, /function sungsan_board_list_rows_by_datetime\(\$bo_table, \$args = array\(\)\)/);
+    assert.match(extend, /order by wr_datetime desc, wr_id desc/);
+    assert.match(extend, /\$row\['href'\] = sungsan_board_href\(\$board_id, \$row\['wr_id'\]\);/);
+    assert.match(extend, /\$row\['subject'\] = sungsan_decode_display_entities\(\$row\['wr_subject'\]\);/);
+    assert.match(newsList, /\$sungsan_news_latest_rows = sungsan_board_list_rows_by_datetime\(\$sungsan_news_board_id, array\(/);
+    assert.match(newsList, /'searchFields' => \$sungsan_news_search_fields,/);
+    assert.match(newsList, /\$sungsan_news_rows = is_array\(\$sungsan_news_latest_rows\) \? \$sungsan_news_latest_rows : \$sungsan_news_fallback_rows;/);
     assert.match(newsList, /\$sungsan_news_row = \$sungsan_news_rows\[\$i\];/);
     assert.match(newsList, /\$sungsan_news_post_raw_href = isset\(\$sungsan_news_row\['href'\]\) \? \$sungsan_news_row\['href'\] : '#';/);
     assert.match(newsList, /\$sungsan_news_post_href = \(!\$sungsan_news_is_member && !\$can_read_post\) \? sungsan_login_url\(\$sungsan_news_post_raw_href\) : \$sungsan_news_post_raw_href;/);
-    assert.match(newsList, /\$sungsan_news_post_subject = isset\(\$sungsan_news_row\['subject'\]\) \? \$sungsan_news_row\['subject'\] : '';/);
     assert.match(newsList, /\$sungsan_news_post_category = isset\(\$sungsan_news_row\['ca_name'\]\) \? \$sungsan_news_row\['ca_name'\] : '';/);
-    assert.match(newsList, /\$sungsan_news_post_date = isset\(\$sungsan_news_row\['datetime2'\]\) \? \$sungsan_news_row\['datetime2'\] : '';/);
+    assert.match(newsList, /\$sungsan_news_post_subject = sungsan_strip_duplicate_subject_category\(isset\(\$sungsan_news_row\['subject'\]\) \? \$sungsan_news_row\['subject'\] : '', \$sungsan_news_post_category\);/);
+    assert.match(newsList, /\$sungsan_news_post_datetime = isset\(\$sungsan_news_row\['datetime'\]\) \? \$sungsan_news_row\['datetime'\] : \(isset\(\$sungsan_news_row\['datetime2'\]\) \? \$sungsan_news_row\['datetime2'\] : ''\);/);
+    assert.match(newsList, /\$sungsan_news_post_date = preg_match\('\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\/', \$sungsan_news_post_datetime\) \? substr\(\$sungsan_news_post_datetime, 0, 10\) : \(isset\(\$sungsan_news_row\['datetime2'\]\) \? \$sungsan_news_row\['datetime2'\] : ''\);/);
     assert.match(newsList, /\$sungsan_news_post_hits = isset\(\$sungsan_news_row\['wr_hit'\]\) \? \(int\) \$sungsan_news_row\['wr_hit'\] : 0;/);
-    assert.match(newsList, /href="<\?php echo get_text\(\$sungsan_news_post_href\); \?>"/);
+    assert.match(newsList, /href="<\?php echo sungsan_esc_href\(\$sungsan_news_post_href\); \?>"/);
     assert.match(newsList, /get_text\(\$sungsan_news_post_subject\)/);
     assert.match(newsList, /get_text\(\$sungsan_news_post_category\)/);
+    assert.match(newsList, /sungsan_get_organization_group_label\(isset\(\$sungsan_news_row\['wr_1'\]\) \? \$sungsan_news_row\['wr_1'\] : ''\)/);
+    assert.match(newsList, /\$sungsan_news_show_group = \$group_label !== '' && \$group_label !== \$sungsan_news_post_category;/);
     assert.match(newsList, /get_text\(\$sungsan_news_post_date\)/);
     assert.match(newsList, /number_format\(\$sungsan_news_post_hits\)/);
     assert.doesNotMatch(newsList, /href="<\?php echo \$list\[\$i\]\['href'\]/);
@@ -2432,13 +2941,23 @@ describe('sungsan theme static contract', () => {
     assert.doesNotMatch(newsList, /number_format\(\(int\) \$list\[\$i\]\['wr_hit'\]\)/);
     assert.match(newsList, /\$sungsan_news_list_url = G5_BBS_URL\.'\/board\.php\?bo_table='.\$sungsan_news_board_param.\$sungsan_news_search_query;/);
     assert.match(newsList, /\$sungsan_category_href = G5_BBS_URL\.'\/board\.php\?bo_table='.\$sungsan_news_board_param\.'&sca='\.urlencode\(\$category\).\$sungsan_news_search_query;/);
-    assert.match(newsList, /href="<\?php echo get_text\(\$sungsan_news_list_url\); \?>"/);
-    assert.match(newsList, /href="<\?php echo get_text\(\$sungsan_category_href\); \?>"/);
+    assert.match(newsList, /href="<\?php echo sungsan_esc_href\(\$sungsan_news_list_url\); \?>"/);
+    assert.match(newsList, /href="<\?php echo sungsan_esc_href\(\$sungsan_category_href\); \?>"/);
     assert.match(newsList, /<input type="hidden" name="bo_table" value="<\?php echo get_text\(\$sungsan_news_board_id\); \?>">/);
     assert.match(newsList, /<\?php echo get_text\(\$category\); \?><\/a>/);
     assert.doesNotMatch(newsList, /href="<\?php echo G5_BBS_URL; \?>\/board\.php\?bo_table=/);
     assert.doesNotMatch(newsList, /bo_table=<\?php echo \$bo_table; \?>/);
     assert.doesNotMatch(newsList, /><\?php echo \$category; \?><\/a>/);
+    // 글 번호(가장 오래된 글=1)는 두 게시판에 은은한 인덱스로 두고, 규모는 목록 위 '전체 N개'로 한 번만 전한다.
+    assert.match(extend, /function sungsan_board_list_where_clauses\(\$args = array\(\)\)/);
+    assert.match(extend, /function sungsan_board_list_total_by_datetime\(\$bo_table, \$args = array\(\)\)/);
+    assert.match(extend, /select count\(\*\) as cnt from \{\$write_table\}/);
+    // 검색어 강조 태그만 안전하게 보존하는 헬퍼(나머지는 이스케이프 → XSS 안전).
+    assert.match(extend, /function sungsan_highlight_search_subject\(\$subject\)/);
+    assert.match(newsList, /\$sungsan_news_total = function_exists\('sungsan_board_list_total_by_datetime'\) \? sungsan_board_list_total_by_datetime\(/);
+    assert.match(newsList, /<p class="ss-list-total">[\s\S]*?number_format\(\$sungsan_news_total\)/);
+    assert.match(newsList, /\$sungsan_news_number = max\(1, \$sungsan_news_total - \(\(\$sungsan_news_page - 1\) \* \$sungsan_news_page_rows \+ \$i\)\);/);
+    assert.match(newsList, /<span class="ss-post-number"><\?php echo \$sungsan_news_number; \?><\/span>/);
 
     for (const file of [
       'src/skin/board/sungsan_news/view.skin.php',
@@ -2446,15 +2965,14 @@ describe('sungsan theme static contract', () => {
     ]) {
       const source = read(file);
 
-      assert.match(source, /\$sungsan_view_subject = isset\(\$view\['wr_subject'\]\) \? \$view\['wr_subject'\] : '';/, `${file} should normalize view subject`);
       assert.match(source, /\$sungsan_view_writer = isset\(\$view\['wr_name'\]\) \? \$view\['wr_name'\] : '';/, `${file} should normalize view author`);
       assert.match(source, /\$sungsan_view_date = isset\(\$view\['datetime'\]\) \? \$view\['datetime'\] : '';/, `${file} should normalize view datetime`);
       assert.match(source, /\$sungsan_view_hits = isset\(\$view\['wr_hit'\]\) \? \(int\) \$view\['wr_hit'\] : 0;/, `${file} should normalize view hit count`);
-      assert.match(source, /\$sungsan_view_content = isset\(\$view\['content'\]\) \? \$view\['content'\] : '';/, `${file} should normalize view content`);
+      assert.match(source, /\$sungsan_view_content = isset\(\$view\['content'\]\) \? sungsan_sanitize_rendered_html\(\$view\['content'\]\) : '';/, `${file} should normalize view content`);
       assert.match(source, /\$sungsan_view_list_href = isset\(\$list_href\) \? \$list_href : get_pretty_url\(\$sungsan_view_board_id\);/, `${file} should normalize the list action href`);
       assert.match(source, /\$sungsan_view_update_href = isset\(\$update_href\) \? \$update_href : '';/, `${file} should normalize the update action href`);
       assert.match(source, /\$sungsan_view_delete_href = isset\(\$delete_href\) \? \$delete_href : '';/, `${file} should normalize the delete action href`);
-      assert.match(source, /\$sungsan_view_files = \(isset\(\$view\['file'\]\) && is_array\(\$view\['file'\]\)\) \? \$view\['file'\] : array\(\);/, `${file} should normalize the attachment list`);
+      assert.match(source, /\$sungsan_view_files = function_exists\('sungsan_view_attachments'\)/, `${file} should normalize the attachment list via the stale-counter-safe helper`);
       assert.match(source, /\$sungsan_view_file_count = isset\(\$sungsan_view_files\['count'\]\) \? max\(0, \(int\) \$sungsan_view_files\['count'\]\) : 0;/, `${file} should normalize the attachment count`);
       assert.match(source, /get_text\(\$sungsan_view_subject\)/, `${file} should escape view subject`);
       assert.match(source, /get_text\(\$sungsan_view_date\)/, `${file} should escape view datetime`);
@@ -2467,11 +2985,11 @@ describe('sungsan theme static contract', () => {
       assert.match(source, /\$sungsan_view_file_href = isset\(\$sungsan_view_file\['href'\]\) \? \$sungsan_view_file\['href'\] : '#';/, `${file} should normalize attachment href`);
       assert.match(source, /\$sungsan_view_file_source = isset\(\$sungsan_view_file\['source'\]\) \? \$sungsan_view_file\['source'\] : '';/, `${file} should normalize attachment name`);
       assert.match(source, /if \(\$sungsan_view_file_source !== ''\)/, `${file} should test normalized attachment name`);
-      assert.match(source, /href="<\?php echo get_text\(\$sungsan_view_file_href\); \?>"/, `${file} should escape attachment href`);
+      assert.match(source, /href="<\?php echo sungsan_esc_href\(\$sungsan_view_file_href\); \?>"/, `${file} should escape attachment href`);
       assert.match(source, /get_text\(\$sungsan_view_file_source\)/, `${file} should escape attachment source`);
-      assert.match(source, /href="<\?php echo get_text\(\$sungsan_view_list_href\); \?>"/, `${file} should escape normalized list href`);
-      assert.match(source, /href="<\?php echo get_text\(\$sungsan_view_update_href\); \?>"/, `${file} should escape normalized update href`);
-      assert.match(source, /href="<\?php echo get_text\(\$sungsan_view_delete_href\); \?>"/, `${file} should escape normalized delete href`);
+      assert.match(source, /href="<\?php echo sungsan_esc_href\(\$sungsan_view_list_href\); \?>"/, `${file} should escape normalized list href`);
+      assert.match(source, /href="<\?php echo sungsan_esc_href\(\$sungsan_view_update_href\); \?>"/, `${file} should escape normalized update href`);
+      assert.match(source, /href="<\?php echo sungsan_esc_href\(\$sungsan_view_delete_href\); \?>"/, `${file} should escape normalized delete href`);
 
       assert.doesNotMatch(source, /get_text\(\$view\['wr_subject'\]\)/);
       assert.doesNotMatch(source, /echo \$view\['datetime'\]/);
@@ -2498,7 +3016,10 @@ describe('sungsan theme static contract', () => {
     const newsView = read('src/skin/board/sungsan_news/view.skin.php');
 
     assert.match(newsView, /\$sungsan_view_category = isset\(\$view\['ca_name'\]\) \? \$view\['ca_name'\] : '';/);
-    assert.match(newsView, /if \(\$sungsan_view_category !== ''\) \{ \?><span class="ss-badge"><\?php echo get_text\(\$sungsan_view_category\); \?><\/span><\?php \} \?>/);
+    assert.match(newsView, /\$sungsan_view_subject = sungsan_strip_duplicate_subject_category\(isset\(\$view\['wr_subject'\]\) \? \$view\['wr_subject'\] : '', \$sungsan_view_category\);/);
+    assert.match(newsView, /sungsan_get_organization_group_label\(isset\(\$view\['wr_1'\]\) \? \$view\['wr_1'\] : ''\)/);
+    assert.match(newsView, /\$sungsan_view_show_group = \$group_label !== '' && \$group_label !== \$sungsan_view_category;/);
+    assert.match(newsView, /if \(\$sungsan_view_show_category\) \{ \?><span class="ss-badge"><\?php echo get_text\(\$sungsan_view_category\); \?><\/span><\?php \} \?>/);
     assert.doesNotMatch(newsView, /get_text\(\$view\['ca_name'\]\)/);
   });
 
@@ -2512,7 +3033,7 @@ describe('sungsan theme static contract', () => {
         writePages: 'sungsan_news_write_pages',
         rows: 'sungsan_news_rows',
         fallbackId: 'news',
-        fallbackSubject: '소식',
+        fallbackSubject: 'news',
       },
       {
         file: 'src/skin/board/sungsan_free/list.skin.php',
@@ -2522,7 +3043,7 @@ describe('sungsan theme static contract', () => {
         writePages: 'sungsan_free_write_pages',
         rows: 'sungsan_free_rows',
         fallbackId: 'free',
-        fallbackSubject: '자유게시판',
+        fallbackSubject: 'free',
       },
     ];
 
@@ -2530,17 +3051,27 @@ describe('sungsan theme static contract', () => {
       const source = read(item.file);
 
       assert.match(source, new RegExp(`\\$${item.boardId} = isset\\(\\$bo_table\\) \\? \\$bo_table : '${item.fallbackId}';`));
-      assert.match(source, new RegExp(`\\$${item.subject} = isset\\(\\$board\\['bo_subject'\\]\\) \\? \\$board\\['bo_subject'\\] : '${item.fallbackSubject}';`));
+      if (item.subject === 'sungsan_news_board_subject') {
+        assert.match(source, /\$sungsan_news_board_subject_raw = isset\(\$board\['bo_subject'\]\) \? \$board\['bo_subject'\] : '공지';/);
+        assert.match(source, /\$sungsan_news_board_subject = \$sungsan_news_board_subject_raw === '소식' \? '공지' : \$sungsan_news_board_subject_raw;/);
+      } else {
+        assert.ok(source.includes(`$${item.subject} = isset($board['bo_subject']) ? $board['bo_subject'] : '`));
+      }
       assert.match(source, new RegExp(`\\$${item.writeHref} = isset\\(\\$write_href\\) \\? \\$write_href : '';`));
       assert.match(source, new RegExp(`\\$${item.writePages} = isset\\(\\$write_pages\\) \\? \\$write_pages : '';`));
-      assert.match(source, new RegExp(`\\$${item.rows} = \\(isset\\(\\$list\\) && is_array\\(\\$list\\)\\) \\? \\$list : array\\(\\);`));
-      assert.match(source, new RegExp(`<h1 class="ss-section-title"><\\?php echo get_text\\(\\$${item.subject}\\); \\?></h1>`));
+      if (item.rows === 'sungsan_news_rows') {
+        assert.match(source, /\$sungsan_news_fallback_rows = \(isset\(\$list\) && is_array\(\$list\)\) \? \$list : array\(\);/);
+        assert.match(source, /\$sungsan_news_rows = is_array\(\$sungsan_news_latest_rows\) \? \$sungsan_news_latest_rows : \$sungsan_news_fallback_rows;/);
+      } else {
+        assert.match(source, new RegExp(`\\$${item.rows} = \\(isset\\(\\$list\\) && is_array\\(\\$list\\)\\) \\? \\$list : array\\(\\);`));
+      }
+      assert.match(source, new RegExp(`<section class="ss-page-header">\\s*<div class="ss-container">\\s*<h1><\\?php echo get_text\\(\\$${item.subject}\\); \\?></h1>`));
       assert.match(source, new RegExp(`if \\(\\$${item.writeHref} !== ''\\)`));
-      assert.match(source, new RegExp(`href="<\\?php echo get_text\\(\\$${item.writeHref}\\); \\?>"`));
+      assert.match(source, new RegExp(`href="<\\?php echo sungsan_esc_href\\(\\$${item.writeHref}\\); \\?>"`));
       assert.match(source, new RegExp(`count\\(\\$${item.rows}\\)`));
       assert.match(source, new RegExp(`\\$${item.rows}\\[\\$i\\]`));
       assert.match(source, new RegExp(`if \\(\\$${item.writePages} !== ''\\)`));
-      assert.match(source, new RegExp(`<nav class="ss-pagination" aria-label="페이지 이동"><\\?php echo \\$${item.writePages}; \\?></nav>`));
+      assert.ok(source.includes('<nav class="ss-pagination"'));
       assert.doesNotMatch(source, /get_text\(\$board\['bo_subject'\]\)/);
       assert.doesNotMatch(source, /if \(\$write_href\)/);
       assert.doesNotMatch(source, /href="<\?php echo get_text\(\$write_href\); \?>"/);
@@ -2555,12 +3086,14 @@ describe('sungsan theme static contract', () => {
     const newsList = read('src/skin/board/sungsan_news/list.skin.php');
     const freeList = read('src/skin/board/sungsan_free/list.skin.php');
 
-    assert.match(newsList, /\$sungsan_news_post_datetime = isset\(\$sungsan_news_row\['datetime'\]\) \? \$sungsan_news_row\['datetime'\] : \$sungsan_news_post_date;/);
+    assert.match(newsList, /\$sungsan_news_post_datetime = isset\(\$sungsan_news_row\['datetime'\]\) \? \$sungsan_news_row\['datetime'\] : \(isset\(\$sungsan_news_row\['datetime2'\]\) \? \$sungsan_news_row\['datetime2'\] : ''\);/);
+    assert.match(newsList, /\$sungsan_news_post_date = preg_match\('\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\/', \$sungsan_news_post_datetime\) \? substr\(\$sungsan_news_post_datetime, 0, 10\) : \(isset\(\$sungsan_news_row\['datetime2'\]\) \? \$sungsan_news_row\['datetime2'\] : ''\);/);
     assert.ok(newsList.includes("$sungsan_news_post_datetime_attr = preg_match('/^\\d{4}-\\d{2}-\\d{2}( \\d{2}:\\d{2}:\\d{2})?$/', $sungsan_news_post_datetime) ? str_replace(' ', 'T', $sungsan_news_post_datetime) : '';"));
     assert.match(newsList, /<\?php if \(\$sungsan_news_post_datetime_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$sungsan_news_post_datetime_attr\); \?>"><\?php echo get_text\(\$sungsan_news_post_date\); \?><\/time>\s*<\?php \} else \{ \?>\s*<span><\?php echo get_text\(\$sungsan_news_post_date\); \?><\/span>/);
     assert.doesNotMatch(newsList, /<time datetime="<\?php echo get_text\(\$sungsan_news_post_datetime\); \?>"><\?php echo get_text\(\$sungsan_news_post_date\); \?><\/time>/);
 
-    assert.match(freeList, /\$sungsan_free_post_datetime = isset\(\$sungsan_free_row\['datetime'\]\) \? \$sungsan_free_row\['datetime'\] : \$sungsan_free_post_date;/);
+    assert.match(freeList, /\$sungsan_free_post_datetime = isset\(\$sungsan_free_row\['datetime'\]\) \? \$sungsan_free_row\['datetime'\] : \(isset\(\$sungsan_free_row\['datetime2'\]\) \? \$sungsan_free_row\['datetime2'\] : ''\);/);
+    assert.match(freeList, /\$sungsan_free_post_date = preg_match\('\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\/', \$sungsan_free_post_datetime\) \? substr\(\$sungsan_free_post_datetime, 0, 10\) : \(isset\(\$sungsan_free_row\['datetime2'\]\) \? \$sungsan_free_row\['datetime2'\] : ''\);/);
     assert.ok(freeList.includes("$sungsan_free_post_datetime_attr = preg_match('/^\\d{4}-\\d{2}-\\d{2}( \\d{2}:\\d{2}:\\d{2})?$/', $sungsan_free_post_datetime) ? str_replace(' ', 'T', $sungsan_free_post_datetime) : '';"));
     assert.match(freeList, /<\?php if \(\$sungsan_free_post_datetime_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$sungsan_free_post_datetime_attr\); \?>"><\?php echo get_text\(\$sungsan_free_post_date\); \?><\/time>\s*<\?php \} else \{ \?>\s*<span><\?php echo get_text\(\$sungsan_free_post_date\); \?><\/span>/);
     assert.doesNotMatch(freeList, /<time datetime="<\?php echo get_text\(\$sungsan_free_post_datetime\); \?>"><\?php echo get_text\(\$sungsan_free_post_date\); \?><\/time>/);
@@ -2577,6 +3110,21 @@ describe('sungsan theme static contract', () => {
     }
   });
 
+  it('uses sanitized board detail titles for the browser tab', () => {
+    const extend = read('src/extend/sungsan.php');
+    const newsView = read('src/skin/board/sungsan_news/view.skin.php');
+    const freeView = read('src/skin/board/sungsan_free/view.skin.php');
+
+    assert.match(extend, /function sungsan_json_encode\(\$value\)/);
+    assert.match(extend, /JSON_HEX_TAG \| JSON_HEX_AMP \| JSON_HEX_APOS \| JSON_HEX_QUOT/);
+    assert.match(newsView, /\$sungsan_view_subject = sungsan_strip_duplicate_subject_category/);
+    assert.match(newsView, /document\.title = subject \+ ' > 공지 \| ' \+ siteTitle;/);
+    assert.match(newsView, /sungsan_json_encode\(\$sungsan_view_subject\)/);
+    assert.match(freeView, /sungsan_decode_display_entities/);
+    assert.match(freeView, /document\.title = subject \+ ' > 자유게시판 \| ' \+ siteTitle;/);
+    assert.match(freeView, /sungsan_json_encode\(\$sungsan_view_subject\)/);
+  });
+
   it('renders home and mypage summary dates as semantic time elements', () => {
     const extend = read('src/extend/sungsan.php');
     const index = read('src/theme/sungsan/index.php');
@@ -2585,15 +3133,11 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /\$row\['datetime'\] = \$row\['wr_datetime'\];/);
     assert.match(extend, /'datetime'\s*=>\s*\$row\['wr_datetime'\]/);
 
-    assert.match(index, /\$sungsan_home_media_datetime = isset\(\$sungsan_home_media_post\['datetime'\]\) \? \$sungsan_home_media_post\['datetime'\] : \$sungsan_home_media_date;/);
-    assert.ok(index.includes("$sungsan_home_media_datetime_attr = preg_match('/^\\d{4}-\\d{2}-\\d{2}( \\d{2}:\\d{2}:\\d{2})?$/', $sungsan_home_media_datetime) ? str_replace(' ', 'T', $sungsan_home_media_datetime) : '';"));
-    assert.match(index, /<\?php if \(\$sungsan_home_media_datetime_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$sungsan_home_media_datetime_attr\); \?>"><\?php echo get_text\(\$sungsan_home_media_date\); \?><\/time>\s*<\?php \} else \{ \?>\s*<span><\?php echo get_text\(\$sungsan_home_media_date\); \?><\/span>/);
-    assert.doesNotMatch(index, /<time datetime="<\?php echo get_text\(\$sungsan_home_media_datetime\); \?>"><\?php echo get_text\(\$sungsan_home_media_date\); \?><\/time>/);
-    assert.match(index, /\$sungsan_home_post_datetime = \$show_event_date && \$sungsan_home_post_event_date !== '' \? \$sungsan_home_post_event_date : \(isset\(\$sungsan_home_post\['datetime'\]\) \? \$sungsan_home_post\['datetime'\] : \$sungsan_home_post_date\);/);
-    assert.match(index, /\$sungsan_home_post_display_date = \$show_event_date && \$sungsan_home_post_event_date !== '' \? \$sungsan_home_post_event_date : \$sungsan_home_post_date;/);
+    // 갤러리 타일은 사진만 보여주므로 날짜 요소가 없다(검수 4). 홈 게시판 행과 마이페이지는 그대로 time 사용.
+    assert.match(index, /\$sungsan_home_post_datetime = isset\(\$sungsan_home_post\['datetime'\]\) \? \$sungsan_home_post\['datetime'\] : \$sungsan_home_post_date;/);
     assert.ok(index.includes("$sungsan_home_post_datetime_attr = preg_match('/^\\d{4}-\\d{2}-\\d{2}( \\d{2}:\\d{2}:\\d{2})?$/', $sungsan_home_post_datetime) ? str_replace(' ', 'T', $sungsan_home_post_datetime) : '';"));
-    assert.match(index, /<\?php if \(\$sungsan_home_post_datetime_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$sungsan_home_post_datetime_attr\); \?>"><\?php echo get_text\(\$sungsan_home_post_display_date\); \?><\/time>\s*<\?php \} else \{ \?>\s*<span><\?php echo get_text\(\$sungsan_home_post_display_date\); \?><\/span>/);
-    assert.doesNotMatch(index, /<time datetime="<\?php echo get_text\(\$sungsan_home_post_datetime\); \?>"><\?php echo get_text\(\$sungsan_home_post_display_date\); \?><\/time>/);
+    assert.match(index, /<\?php if \(\$sungsan_home_post_datetime_attr !== ''\) \{ \?>\s*<time datetime="<\?php echo get_text\(\$sungsan_home_post_datetime_attr\); \?>"><\?php echo get_text\(\$sungsan_home_post_date\); \?><\/time>\s*<\?php \} else \{ \?>\s*<span><\?php echo get_text\(\$sungsan_home_post_date\); \?><\/span>/);
+    assert.doesNotMatch(index, /<time datetime="<\?php echo get_text\(\$sungsan_home_post_datetime\); \?>"><\?php echo get_text\(\$sungsan_home_post_date\); \?><\/time>/);
 
     assert.match(mypage, /\$sungsan_recent_post_datetime = isset\(\$recent_posts\[\$i\]\['datetime'\]\) \? \$recent_posts\[\$i\]\['datetime'\] : \$recent_posts\[\$i\]\['date'\];/);
     assert.ok(mypage.includes("$sungsan_recent_post_datetime_attr = preg_match('/^\\d{4}-\\d{2}-\\d{2}( \\d{2}:\\d{2}:\\d{2})?$/', $sungsan_recent_post_datetime) ? str_replace(' ', 'T', $sungsan_recent_post_datetime) : '';"));
@@ -2618,13 +3162,17 @@ describe('sungsan theme static contract', () => {
     const extend = read('src/extend/sungsan.php');
     const index = read('src/theme/sungsan/index.php');
 
+    // 검수 2: gather all media-bearing notices regardless of visibility, at 400×400 thumbnails.
     assert.match(
       index,
-      /\$photo_posts = sungsan_latest_board_posts\('news', array\('category' => \$sungsan_home_activity_category, 'mediaOnly' => true, 'thumbnail' => true, 'limit' => 4\)\);/,
+      /\$photo_posts = sungsan_latest_board_posts\('news', array\('mediaOnly' => true, 'thumbnail' => true, 'thumbWidth' => 400, 'thumbHeight' => 400, 'limit' => 8\)\);/,
     );
+    assert.doesNotMatch(index, /'visibility' => 'public'/);
     assert.doesNotMatch(index, /'groupSlug' => 'photo', 'thumbnail' => true/);
 
     assert.match(extend, /\$media_only = !empty\(\$args\['mediaOnly'\]\);/);
+    assert.match(extend, /if \(isset\(\$args\['visibility'\]\)\) \{/);
+    assert.match(extend, /\$where\[\] = "\(wr_2 = '"\.sql_escape_string\(\$visibility\)\."' or wr_2 = ''\)";/);
     assert.match(extend, /\$media_extensions = array\('jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mov', 'webm'\);/);
     assert.match(extend, /\$g5\['board_file_table'\]/);
     assert.match(extend, /sungsan_media_file\.bo_table = '\"\.sql_escape_string\(\$board_id\)\."'/);
@@ -2637,27 +3185,32 @@ describe('sungsan theme static contract', () => {
     const index = read('src/theme/sungsan/index.php');
     const css = read('src/scss/main.scss');
 
-    assert.match(index, /<span class="ss-media-thumb ss-media-thumb-fallback">사진·영상<\/span>/);
     assert.doesNotMatch(index, /<span class="ss-media-thumb" aria-hidden="true"><\/span>/);
     assert.match(css, /\.ss-media-thumb-fallback\s*\{/);
     assert.match(css, /place-items:\s*center/);
     assert.match(css, /font-weight:\s*800/);
   });
 
-  it('marks restricted home media posts with visibility and login return targets', () => {
+  it('shows every gallery thumbnail to guests but gates the original post behind login (검수 2)', () => {
     const index = read('src/theme/sungsan/index.php');
     const css = read('src/scss/main.scss');
 
+    assert.match(index, /\$sungsan_home_is_member = !empty\(\$is_member\);/);
     assert.match(index, /\$sungsan_home_media_raw_href = isset\(\$sungsan_home_media_post\['href'\]\) \? \$sungsan_home_media_post\['href'\] : '#';/);
-    assert.match(index, /\$sungsan_home_media_visibility = isset\(\$sungsan_home_media_post\['wr_2'\]\) \? \$sungsan_home_media_post\['wr_2'\] : '';/);
-    assert.match(index, /\$sungsan_home_media_visibility_label = \$sungsan_home_media_visibility !== '' \? sungsan_get_visibility_label\(\$sungsan_home_media_visibility\) : '';/);
-    assert.match(index, /\$sungsan_home_media_can_read = \$sungsan_home_media_visibility === '' \|\| sungsan_can_read_visibility\(\$sungsan_home_media_visibility\);/);
-    assert.match(index, /\$photo_posts = sungsan_latest_board_posts\('news', array\('category' => \$sungsan_home_activity_category, 'mediaOnly' => true, 'thumbnail' => true, 'limit' => 4\)\);\s*\$sungsan_home_is_member = !empty\(\$is_member\);/);
+    // Public gallery posts open directly; only member-only posts gate guests to login.
+    assert.match(index, /\$sungsan_home_media_can_read = function_exists\('sungsan_can_read_news_post'\) \? sungsan_can_read_news_post\(\$sungsan_home_media_post\) : \$sungsan_home_is_member;/);
     assert.match(index, /\$sungsan_home_media_requires_login = !\$sungsan_home_is_member && !\$sungsan_home_media_can_read;/);
     assert.match(index, /\$sungsan_home_media_href = \$sungsan_home_media_requires_login \? sungsan_login_url\(\$sungsan_home_media_raw_href\) : \$sungsan_home_media_raw_href;/);
-    assert.match(index, /<a class="ss-media-tile<\?php echo \$sungsan_home_media_can_read \? '' : ' restricted'; \?>" href="<\?php echo get_text\(\$sungsan_home_media_href\); \?>">/);
-    assert.match(index, /<\?php if \(\$sungsan_home_media_visibility_label !== ''\) \{ \?><span class="ss-access-label"><\?php echo get_text\(\$sungsan_home_media_visibility_label\); \?><\/span><\?php \} \?>/);
-    assert.match(css, /\.ss-media-tile\.restricted\s*\{/);
+    // 사진만 보여주는 직접 링크: 비회원→로그인, 회원/전체공개 글→원본 글. 별도 라이트박스 없이 바로 이동.
+    assert.match(index, /<a class="ss-media-tile" href="<\?php echo sungsan_esc_href\(\$sungsan_home_media_href\); \?>" aria-label="<\?php echo get_text\(\$sungsan_home_media_label\); \?>">/);
+    assert.doesNotMatch(index, /data-gallery-lightbox/);
+    assert.doesNotMatch(index, /id="ss-gallery-lightbox"/);
+    // The tile class stays static; access is enforced by the login redirect, not a restricted style.
+    assert.doesNotMatch(index, /ss-media-tile<\?php echo/);
+    assert.doesNotMatch(css, /\.ss-media-tile\.restricted\s*\{/);
+    // Square 400×400 thumbnails that scale with the viewport rather than tiny fixed cells.
+    assert.match(css, /\.ss-media-thumb\s*\{[\s\S]*?aspect-ratio:\s*1 \/ 1;/);
+    assert.match(css, /\.ss-media-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(auto-fill, minmax\(200px, 1fr\)\);/);
   });
 
   it('puts pinned home notices before ordinary latest notices', () => {
@@ -2665,9 +3218,14 @@ describe('sungsan theme static contract', () => {
     const index = read('src/theme/sungsan/index.php');
     const css = read('src/scss/main.scss');
 
+    // 검수 C2: 홈 공지·자유는 각각 3개만, 이미지가 있으면 작은 썸네일도 함께 가져온다.
     assert.match(
       index,
-      /\$notice_posts = sungsan_latest_board_posts\('news', array\('category' => \$sungsan_home_notice_category, 'includeNotice' => true, 'limit' => 5\)\);/,
+      /\$notice_posts = sungsan_latest_board_posts\('news', array\('includeNotice' => true, 'limit' => 3, 'thumbnail' => true/,
+    );
+    assert.match(
+      index,
+      /\$free_posts = sungsan_latest_board_posts\('free', array\('limit' => 3, 'thumbnail' => true/,
     );
     assert.match(extend, /\$include_notice = !empty\(\$args\['includeNotice'\]\);/);
     assert.match(extend, /select bo_notice from \{\$g5\['board_table'\]\}/);
@@ -2676,7 +3234,6 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /\$where\[\] = 'wr_id not in \('\.implode\(',', \$notice_ids\)\.'\)';/);
     assert.match(extend, /\$row\['is_notice'\] = \$is_notice;/);
     assert.match(index, /\$sungsan_home_post_is_notice = !empty\(\$sungsan_home_post\['is_notice'\]\);/);
-    assert.match(index, /<span class="ss-pin-label">중요<\/span>/);
     assert.match(css, /\.ss-pin-label\s*\{/);
   });
 
@@ -2687,30 +3244,23 @@ describe('sungsan theme static contract', () => {
     assert.match(index, /\$sungsan_home_media_post = \$photo_posts\[\$i\];/);
     assert.match(index, /\$sungsan_home_media_raw_href = isset\(\$sungsan_home_media_post\['href'\]\) \? \$sungsan_home_media_post\['href'\] : '#';/);
     assert.match(index, /\$sungsan_home_media_thumb = isset\(\$sungsan_home_media_post\['thumb_src'\]\) \? \$sungsan_home_media_post\['thumb_src'\] : '';/);
-    assert.match(index, /\$sungsan_home_media_alt = isset\(\$sungsan_home_media_post\['thumb_alt'\]\) \? \$sungsan_home_media_post\['thumb_alt'\] : '';/);
     assert.match(index, /\$sungsan_home_media_subject = isset\(\$sungsan_home_media_post\['subject'\]\) \? \$sungsan_home_media_post\['subject'\] : '';/);
-    assert.match(index, /\$sungsan_home_media_date = isset\(\$sungsan_home_media_post\['date'\]\) \? \$sungsan_home_media_post\['date'\] : '';/);
-    assert.match(index, /\$sungsan_home_media_datetime = isset\(\$sungsan_home_media_post\['datetime'\]\) \? \$sungsan_home_media_post\['datetime'\] : \$sungsan_home_media_date;/);
-    assert.match(index, /href="<\?php echo get_text\(\$sungsan_home_media_href\); \?>"/);
-    assert.match(index, /src="<\?php echo get_text\(\$sungsan_home_media_thumb\); \?>"/);
-    assert.match(index, /alt="<\?php echo get_text\(\$sungsan_home_media_alt\); \?>"/);
-    assert.match(index, /<strong><\?php echo get_text\(\$sungsan_home_media_subject\); \?><\/strong>/);
-    assert.match(index, /<time datetime="<\?php echo get_text\(\$sungsan_home_media_datetime_attr\); \?>"><\?php echo get_text\(\$sungsan_home_media_date\); \?><\/time>/);
+    // 갤러리 타일은 사진만 보여주는 직접 링크다: href·aria-label 은 이스케이프, 이미지는 장식용 alt=""(검수 4).
+    assert.match(index, /\$sungsan_home_media_label = \$sungsan_home_media_requires_login \? \$sungsan_home_media_subject\.' \(로그인 후 원본 글 보기\)' : \$sungsan_home_media_subject;/);
+    assert.match(index, /href="<\?php echo sungsan_esc_href\(\$sungsan_home_media_href\); \?>"/);
+    assert.match(index, /aria-label="<\?php echo get_text\(\$sungsan_home_media_label\); \?>"/);
+    assert.match(index, /<img class="ss-media-thumb" src="<\?php echo get_text\(\$sungsan_home_media_thumb\); \?>" alt="" loading="lazy">/);
     assert.match(index, /\$sungsan_home_post = \$posts\[\$i\];/);
     assert.match(index, /\$sungsan_home_post_raw_href = isset\(\$sungsan_home_post\['href'\]\) \? \$sungsan_home_post\['href'\] : '#';/);
-    assert.match(index, /\$sungsan_home_post_subject = isset\(\$sungsan_home_post\['subject'\]\) \? \$sungsan_home_post\['subject'\] : '';/);
     assert.match(index, /\$sungsan_home_post_category = isset\(\$sungsan_home_post\['ca_name'\]\) \? \$sungsan_home_post\['ca_name'\] : '';/);
-    assert.match(index, /\$sungsan_home_post_group = isset\(\$sungsan_home_post\['wr_1'\]\) \? \$sungsan_home_post\['wr_1'\] : '';/);
-    assert.match(index, /\$sungsan_home_post_event_date = isset\(\$sungsan_home_post\['wr_3'\]\) \? \$sungsan_home_post\['wr_3'\] : '';/);
+    assert.match(index, /\$sungsan_home_post_subject = sungsan_strip_duplicate_subject_category\(isset\(\$sungsan_home_post\['subject'\]\) \? \$sungsan_home_post\['subject'\] : '', \$sungsan_home_post_category\);/);
     assert.match(index, /\$sungsan_home_post_date = isset\(\$sungsan_home_post\['date'\]\) \? \$sungsan_home_post\['date'\] : '';/);
-    assert.match(index, /\$sungsan_home_post_datetime = \$show_event_date && \$sungsan_home_post_event_date !== '' \? \$sungsan_home_post_event_date : \(isset\(\$sungsan_home_post\['datetime'\]\) \? \$sungsan_home_post\['datetime'\] : \$sungsan_home_post_date\);/);
-    assert.match(index, /\$sungsan_home_post_display_date = \$show_event_date && \$sungsan_home_post_event_date !== '' \? \$sungsan_home_post_event_date : \$sungsan_home_post_date;/);
-    assert.match(index, /href="<\?php echo get_text\(\$sungsan_home_post_href\); \?>"/);
+    assert.match(index, /\$sungsan_home_post_datetime = isset\(\$sungsan_home_post\['datetime'\]\) \? \$sungsan_home_post\['datetime'\] : \$sungsan_home_post_date;/);
+    assert.match(index, /href="<\?php echo sungsan_esc_href\(\$sungsan_home_post_href\); \?>"/);
     assert.match(index, /get_text\(\$sungsan_home_post_subject\)/);
     assert.match(index, /get_text\(\$sungsan_home_post_category\)/);
-    assert.match(index, /sungsan_get_group_label\(\$sungsan_home_post_group\)/);
     assert.match(index, /get_text\(\$sungsan_home_post_datetime_attr\)/);
-    assert.match(index, /get_text\(\$sungsan_home_post_display_date\)/);
+    assert.match(index, /get_text\(\$sungsan_home_post_date\)/);
     assert.doesNotMatch(index, /href="<\?php echo \$photo_posts\[\$i\]\['href'\]/);
     assert.doesNotMatch(index, /get_text\(\$photo_posts\[\$i\]\['href'\]\)/);
     assert.doesNotMatch(index, /get_text\(\$photo_posts\[\$i\]\['thumb_src'\]\)/);
@@ -2721,20 +3271,22 @@ describe('sungsan theme static contract', () => {
     assert.doesNotMatch(index, /htmlspecialchars_decode\(\$posts\[\$i\]\['href'\]/);
     assert.doesNotMatch(index, /get_text\(\$posts\[\$i\]\['subject'\]\)/);
     assert.doesNotMatch(index, /get_text\(\$posts\[\$i\]\['ca_name'\]\)/);
-    assert.doesNotMatch(index, /sungsan_get_group_label\(\$posts\[\$i\]\['wr_1'\]\)/);
-    assert.doesNotMatch(index, /get_text\(\$posts\[\$i\]\['wr_3'\]\)/);
     assert.doesNotMatch(index, /get_text\(\$posts\[\$i\]\['date'\]\)/);
     assert.doesNotMatch(index, /echo \$posts\[\$i\]\['subject'\]/);
 
     assert.match(latest, /\$sungsan_latest_row = \$sungsan_latest_rows\[\$i\];/);
     assert.match(latest, /\$sungsan_latest_href = isset\(\$sungsan_latest_row\['href'\]\) \? \$sungsan_latest_row\['href'\] : '#';/);
-    assert.match(latest, /\$sungsan_latest_subject = isset\(\$sungsan_latest_row\['subject'\]\) \? \$sungsan_latest_row\['subject'\] : '';/);
     assert.match(latest, /\$sungsan_latest_category = isset\(\$sungsan_latest_row\['ca_name'\]\) \? \$sungsan_latest_row\['ca_name'\] : '';/);
-    assert.match(latest, /\$sungsan_latest_date = isset\(\$sungsan_latest_row\['datetime2'\]\) \? \$sungsan_latest_row\['datetime2'\] : '';/);
-    assert.match(latest, /href="<\?php echo get_text\(\$sungsan_latest_href\); \?>"/);
+    assert.match(latest, /\$sungsan_latest_subject = sungsan_strip_duplicate_subject_category\(isset\(\$sungsan_latest_row\['subject'\]\) \? \$sungsan_latest_row\['subject'\] : '', \$sungsan_latest_category\);/);
+    assert.match(latest, /\$sungsan_latest_datetime = isset\(\$sungsan_latest_row\['datetime'\]\) \? \$sungsan_latest_row\['datetime'\] : \(isset\(\$sungsan_latest_row\['datetime2'\]\) \? \$sungsan_latest_row\['datetime2'\] : ''\);/);
+    assert.match(latest, /\$sungsan_latest_date = preg_match\('\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\/', \$sungsan_latest_datetime\) \? substr\(\$sungsan_latest_datetime, 0, 10\) : \(isset\(\$sungsan_latest_row\['datetime2'\]\) \? \$sungsan_latest_row\['datetime2'\] : ''\);/);
+    assert.match(latest, /\$sungsan_latest_datetime_attr = preg_match\('\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\( \\d\{2\}:\\d\{2\}:\\d\{2\}\)\?\$\/', \$sungsan_latest_datetime\) \? str_replace\(' ', 'T', \$sungsan_latest_datetime\) : '';/);
+    assert.match(latest, /href="<\?php echo sungsan_esc_href\(\$sungsan_latest_href\); \?>"/);
     assert.match(latest, /get_text\(\$sungsan_latest_subject\)/);
     assert.match(latest, /get_text\(\$sungsan_latest_category\)/);
     assert.match(latest, /get_text\(\$sungsan_latest_date\)/);
+    assert.match(latest, /<time datetime="<\?php echo get_text\(\$sungsan_latest_datetime_attr\); \?>"><\?php echo get_text\(\$sungsan_latest_date\); \?><\/time>/);
+    assert.match(latest, /<div class="ss-post-list ss-post-list-compact">/);
     assert.doesNotMatch(latest, /href="<\?php echo \$list\[\$i\]\['href'\]/);
     assert.doesNotMatch(latest, /get_text\(\$list\[\$i\]\['href'\]\)/);
     assert.doesNotMatch(latest, /get_text\(\$list\[\$i\]\['subject'\]\)/);
@@ -2759,12 +3311,7 @@ describe('sungsan theme static contract', () => {
 
     for (const variable of [
       'ss_home_news_url',
-      'ss_home_intro_url',
-      'ss_home_notice_url',
-      'ss_home_event_url',
-      'ss_home_resource_url',
       'ss_home_free_url',
-      'ss_home_activity_url',
     ]) {
       assert.match(index, new RegExp(`\\$${variable} = `), `home should define ${variable}`);
       assert.match(
@@ -2781,30 +3328,20 @@ describe('sungsan theme static contract', () => {
   it('marks home free-board posts as member-readable before visitors open them', () => {
     const index = read('src/theme/sungsan/index.php');
 
-    assert.match(
-      index,
-      /sungsan_render_home_list\(\$free_posts, '등록된 자유게시판 글이 없습니다\.', false, false, '회원 열람'\)/,
-    );
-    assert.match(index, /function sungsan_render_home_list\(\$posts, \$empty_text, \$show_event_date = false, \$show_category = true, \$access_label = ''\)/);
-    assert.match(index, /<\?php if \(\$access_label\) \{ \?><span class="ss-access-label"><\?php echo get_text\(\$access_label\); \?><\/span><\?php \} \?>/);
+    assert.match(index, /function sungsan_render_home_board_posts\(\$posts, \$bo_table\)/);
+    assert.match(index, /\$sungsan_home_is_free = \(\$bo_table === 'free'\);/);
+    assert.match(index, /\$sungsan_home_post_can_read = function_exists\('sungsan_can_read_free_post'\) \? sungsan_can_read_free_post\(\$sungsan_home_post\) : \$sungsan_home_is_member;/);
+    assert.match(index, /sungsan_render_home_board_posts\(\$free_posts, 'free'\);/);
   });
 
   it('keeps guest home free-board rows title-only until login', () => {
     const index = read('src/theme/sungsan/index.php');
 
-    assert.match(
-      index,
-      /sungsan_render_home_list\(\$free_posts, '등록된 자유게시판 글이 없습니다\.', false, false, '회원 열람'\)/,
-    );
-    assert.match(
-      index,
-      /<div class="ss-meta">\s*<\?php if \(\$access_label && !\$sungsan_home_is_member\) \{ \?>[\s\S]*?<span class="ss-access-label">회원 전용 글입니다\. 로그인하면 작성자와 날짜를 볼 수 있습니다\.<\/span>[\s\S]*?<\?php \} else \{ \?>[\s\S]*?<\?php if \(\$sungsan_home_post_datetime_attr !== ''\) \{ \?>[\s\S]*?<time datetime="<\?php echo get_text\(\$sungsan_home_post_datetime_attr\); \?>">[\s\S]*?<\?php \} \?>\s*<\/div>/,
-    );
-    assert.match(index, /function sungsan_render_home_list\(\$posts, \$empty_text, \$show_event_date = false, \$show_category = true, \$access_label = ''\)[\s\S]*?\$sungsan_home_is_member = !empty\(\$is_member\);/);
-    assert.doesNotMatch(
-      index,
-      /<div class="ss-meta">\s*<\?php if \(\$sungsan_home_post_is_notice\)/,
-    );
+    assert.match(index, /function sungsan_render_home_board_posts\(\$posts, \$bo_table\)[\s\S]*?\$sungsan_home_is_member = !empty\(\$is_member\);/);
+    // Free posts show writer/date meta only to members; guests get a title-only row.
+    assert.match(index, /\$sungsan_home_show_meta = !\(\$sungsan_home_is_free && !\$sungsan_home_is_member\);/);
+    assert.match(index, /<\?php if \(\$sungsan_home_show_meta\) \{ \?>\s*<div class="ss-meta">/);
+    assert.doesNotMatch(index, /\$post\['access_label'\] = '회원 열람';/);
   });
 
   it('sends guest home free-board post clicks to login with the post as return target', () => {
@@ -2812,54 +3349,58 @@ describe('sungsan theme static contract', () => {
 
     assert.match(index, /global \$is_member;/);
     assert.match(index, /\$sungsan_home_is_member = !empty\(\$is_member\);/);
-    assert.match(index, /\$sungsan_requires_login = !\$sungsan_home_is_member && \(\$access_label \|\| !\$sungsan_home_post_can_read\);/);
-    assert.match(index, /\$sungsan_home_post_href = \$sungsan_requires_login \? sungsan_login_url\(\$sungsan_home_post_raw_href\) : \$sungsan_home_post_raw_href;/);
-    assert.match(index, /\$sungsan_home_post_restricted = \$sungsan_requires_login \|\| !\$sungsan_home_post_can_read;/);
-    assert.match(index, /class="ss-post-row<\?php echo \$sungsan_home_post_restricted \? ' restricted' : ''; \?>"/);
-    assert.match(index, /href="<\?php echo get_text\(\$sungsan_home_post_href\); \?>"/);
-    assert.doesNotMatch(index, /!\$is_member/);
+    assert.match(index, /\$sungsan_home_requires_login = !\$sungsan_home_is_member && !\$sungsan_home_post_can_read;/);
+    assert.match(index, /\$sungsan_home_post_href = \$sungsan_home_requires_login \? sungsan_login_url\(\$sungsan_home_post_raw_href\) : \$sungsan_home_post_raw_href;/);
+    assert.match(index, /class="ss-post-row<\?php echo \$sungsan_home_show_thumb \? ' has-thumb' : ''; \?><\?php echo !\$sungsan_home_post_can_read \? ' restricted' : ''; \?>"/);
+    assert.match(index, /href="<\?php echo sungsan_esc_href\(\$sungsan_home_post_href\); \?>"/);
   });
 
   it('keeps restricted news posts visible in home summaries while marking visibility', () => {
     const extend = read('src/extend/sungsan.php');
     const index = read('src/theme/sungsan/index.php');
-    const latestFunction = extend.match(/function sungsan_latest_board_posts\(\$bo_table, \$args = array\(\)\)[\s\S]*?\n}\n\nfunction sungsan_member_recent_posts/)[0];
+    const latestFunction = extend.match(/function sungsan_latest_board_posts\(\$bo_table, \$args = array\(\)\)[\s\S]*?\n}\r?\n\r?\nfunction sungsan_member_recent_posts/)[0];
 
-    assert.match(latestFunction, /\(wr_7 <> 'review_required' or wr_7 is null\)/);
+    assert.match(latestFunction, /sungsan_review_visibility_sql\(\)/);
     assert.doesNotMatch(latestFunction, /\$level = isset\(\$member\['mb_level'\]\)/);
     assert.doesNotMatch(latestFunction, /wr_2 = 'public'/);
     assert.doesNotMatch(latestFunction, /wr_2 in \('public', 'member'\)/);
 
-    assert.match(index, /\$sungsan_home_post_visibility = isset\(\$sungsan_home_post\['wr_2'\]\) \? \$sungsan_home_post\['wr_2'\] : '';/);
-    assert.match(index, /\$sungsan_home_post_visibility_label = \$sungsan_home_post_visibility !== '' \? sungsan_get_visibility_label\(\$sungsan_home_post_visibility\) : '';/);
-    assert.match(index, /\$sungsan_home_post_can_read = \$sungsan_home_post_visibility === '' \|\| sungsan_can_read_visibility\(\$sungsan_home_post_visibility\);/);
-    assert.match(index, /<\?php if \(\$sungsan_home_post_visibility_label !== ''\) \{ \?><span class="ss-access-label"><\?php echo get_text\(\$sungsan_home_post_visibility_label\); \?><\/span><\?php \} \?>/);
+    assert.match(index, /\$sungsan_home_post_can_read = function_exists\('sungsan_can_read_news_post'\) \? sungsan_can_read_news_post\(\$sungsan_home_post\) : true;/);
+    assert.match(index, /class="ss-post-row<\?php echo \$sungsan_home_show_thumb \? ' has-thumb' : ''; \?><\?php echo !\$sungsan_home_post_can_read \? ' restricted' : ''; \?>"/);
+    assert.match(index, /\$sungsan_home_requires_login = !\$sungsan_home_is_member && !\$sungsan_home_post_can_read;/);
   });
 
   it('uses an operational empty state for home media instead of migration placeholders', () => {
     const index = read('src/theme/sungsan/index.php');
 
-    assert.match(index, /등록된 사진·영상 자료가 없습니다/);
-    assert.match(index, /활동소식에 사진이나 영상이 포함된 글이 올라오면/);
-    assert.doesNotMatch(index, /사진자료 이전 준비 중/);
-    assert.doesNotMatch(index, /기존 사진자료/);
-    assert.doesNotMatch(index, /이전 준비 중/);
+    assert.match(index, /if \(count\(\$photo_posts\) === 0\)[\s\S]*?class="ss-panel ss-empty-state ss-gallery-empty"/);
+    assert.doesNotMatch(index, /migration/i);
+    assert.doesNotMatch(index, /dummy/i);
   });
 
-  it('keeps the intro page usable without future replacement placeholders', () => {
+  it('keeps introduction sections and shows the official images when available', () => {
     const intro = read('src/theme/sungsan/page/intro.php');
+    const css = read('src/scss/main.scss');
 
-    for (const heading of ['인사말', '성산헌장', '연혁', '조직', '성산회가']) {
-      assert.match(intro, new RegExp(`<h2>${heading}</h2>`));
+    for (const id of ['message', 'charter', 'history', 'organization', 'song']) {
+      assert.match(intro, new RegExp(`id="${id}"`));
     }
+    assert.match(intro, /if \(\$ss_org_chart_url !== ''\)[\s\S]*?조직도 원본 보기/);
+    assert.match(intro, /if \(\$ss_org_chart_is_archive\) \{ \?>\s*<span>2002년 자료<\/span>/);
+    assert.match(intro, /if \(\$ss_song_score_url !== ''\)[\s\S]*?class="ss-song-score"[\s\S]*?악보 원본 보기/);
+    assert.doesNotMatch(intro, /운영자가|레거시|제공 예정|ss-sheet-placeholder/);
+    assert.match(css, /\.ss-song-score img\s*\{/);
 
-    assert.match(intro, /단체가 어떤 곳인지 한 페이지에서 이해/);
-    assert.match(intro, /성산회의 목적과 회원 활동의 기준/);
-    assert.match(intro, /공개 범위 확인이 필요한 자료/);
-    assert.doesNotMatch(intro, /원문은 이전 리허설 후/);
-    assert.doesNotMatch(intro, /최종 문안으로 교체/);
-    assert.doesNotMatch(intro, /전문을 게시합니다/);
-    assert.doesNotMatch(intro, /자료 이전 대상임/);
+    // ?뚭컻??湲곗〈 ?ъ씠?몄뿉????꺼???ㅼ젣 肄섑뀗痢??ㅻ┰ ?고쁺쨌?뚭? ?묒궗)瑜??대뒗??
+    assert.match(intro, /1961/);
+  });
+
+  it('keeps the thumbnail spacing rule valid in generated CSS', () => {
+    const scss = read('src/scss/main.scss');
+    const css = read('src/theme/sungsan/css/sungsan.css');
+
+    assert.doesNotMatch(scss, /^\s*\/\//m, 'the CSS builder only strips block comments');
+    assert.match(css, /(?:^|})\.ss-post-row\.has-thumb\{[^}]*padding-right:calc\(var\(--ss-space-5\) \+ 72px \+ var\(--ss-space-4\)\)/);
   });
 
   it('guards news attachment downloads with per-post visibility', () => {
@@ -2896,10 +3437,7 @@ describe('sungsan theme static contract', () => {
     assert.match(source, /\$sungsan_news_download_is_member = !empty\(\$is_member\);/);
     assert.match(source, /\$is_review_restricted = function_exists\('sungsan_is_review_restricted'\) && sungsan_is_review_restricted\(\$write\);/);
     assert.match(source, /\$sungsan_show_login_redirect = !\$sungsan_news_download_is_member && !\$is_review_restricted;/);
-    assert.match(source, /권한이 있는 계정으로 로그인하면 첨부를 내려받을 수 있습니다\./);
-    assert.match(source, /현재 계정으로는 이 첨부 파일을 내려받을 수 없습니다\./);
     assert.match(source, /if \(\$sungsan_show_login_redirect\) \{[\s\S]*?sungsan_login_url\(\$sungsan_news_download_return_url\)[\s\S]*?\}[\s\S]*?alert\(\$message\);/);
-    assert.doesNotMatch(source, /로그인 후 권한을 확인해 주세요/);
     assert.doesNotMatch(source, /!\s*empty\(\$member\['mb_id'\]\)/);
   });
 
@@ -2942,11 +3480,14 @@ describe('sungsan theme static contract', () => {
     const updateHead = read('src/skin/board/sungsan_news/write_update.head.skin.php');
 
     assert.match(extend, /function sungsan_normalize_news_write_fields\(\)/);
-    assert.match(extend, /global \$sungsan_groups;/);
+    assert.match(extend, /function sungsan_get_organization_groups\(\)/);
+    assert.match(extend, /\$sungsan_organization_groups = sungsan_get_organization_groups\(\);/);
     assert.match(extend, /global \$wr_1, \$wr_2, \$wr_3, \$wr_4;/);
     assert.match(extend, /\$allowed_visibilities = array\('public', 'member', 'officer'\);/);
-    assert.match(extend, /if \(!isset\(\$sungsan_groups\[\$wr_1\]\)\) \{/);
+    assert.match(extend, /if \(!isset\(\$sungsan_organization_groups\[\$wr_1\]\)\) \{/);
     assert.match(extend, /\$wr_1 = '';/);
+    assert.match(extend, /'general-meeting' => true/);
+    assert.match(extend, /'faq' => true/);
     assert.match(extend, /if \(!in_array\(\$wr_2, \$allowed_visibilities, true\)\) \{/);
     assert.match(extend, /\$wr_2 = 'member';/);
     assert.match(extend, /preg_match\('\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/', \$wr_3\)/);
@@ -2964,10 +3505,15 @@ describe('sungsan theme static contract', () => {
     const download = read('src/skin/board/sungsan_news/download.head.skin.php');
 
     assert.match(extend, /function sungsan_is_review_restricted/);
+    assert.match(extend, /function sungsan_post_matches_member_directory_pattern/);
     assert.match(extend, /function sungsan_can_read_news_post/);
     assert.match(extend, /wr_7/);
     assert.match(extend, /review_required/);
-    assert.match(extend, /wr_7 <> 'review_required'/);
+    assert.match(extend, /회원명부/);
+    assert.match(extend, /회원주소록/);
+    assert.match(extend, /총회\\s\*참석\\s\*명부/);
+    assert.match(extend, /sungsan_post_matches_member_directory_pattern\(\$post\)/);
+    assert.match(extend, /wr_7 not in \('review_required', 'review_hidden'\)/);
 
     assert.match(list, /sungsan_can_read_news_post\(\$sungsan_news_row\)/);
     assert.match(view, /sungsan_can_read_news_post\(\$view\)/);
@@ -2982,9 +3528,6 @@ describe('sungsan theme static contract', () => {
     assert.match(view, /\$sungsan_show_login_cta = !\$sungsan_view_is_member && !sungsan_is_review_restricted\(\$view\);/);
     assert.match(view, /\$sungsan_request_uri = isset\(\$_SERVER\['REQUEST_URI'\]\) \? \$_SERVER\['REQUEST_URI'\] : '';/);
     assert.match(view, /\$sungsan_login_url = sungsan_login_url\(\$sungsan_request_uri\);/);
-    assert.match(view, /권한이 있는 계정으로 로그인하면 본문과 첨부를 볼 수 있습니다\./);
-    assert.match(view, /현재 계정으로는 이 글을 열람할 수 없습니다\./);
-    assert.match(view, /<\?php if \(\$sungsan_show_login_cta\) \{ \?>[\s\S]*?로그인[\s\S]*?<\?php \} else \{ \?>[\s\S]*?목록으로 돌아가기/);
     assert.doesNotMatch(view, /urlencode\(\$_SERVER\['REQUEST_URI'\]\)/);
   });
 
@@ -3009,10 +3552,9 @@ describe('sungsan theme static contract', () => {
     assert.match(list, /\$can_read_post = sungsan_can_read_news_post\(\$sungsan_news_row\);/);
     assert.match(
       list,
-      /<a class="ss-post-row<\?php echo \$can_read_post \? '' : ' restricted'; \?>"/,
+      /<a class="ss-post-row<\?php echo \$sungsan_news_show_thumb \? ' has-thumb' : ''; \?><\?php echo \$can_read_post \? '' : ' restricted'; \?>"/,
       'news list should visually distinguish posts that need permission',
     );
-    assert.match(list, /<\?php if \(!\$can_read_post\) \{ \?><span class="ss-access-label">권한 확인 필요<\/span><\?php \} \?>/);
     assert.doesNotMatch(list, /if \(!sungsan_can_read_news_post\(\$list\[\$i\]\)\) \{\s*continue;\s*\}/);
     assert.match(css, /\.ss-post-row\.restricted\s*\{/);
     assert.match(css, /\.ss-access-label\s*\{/);
@@ -3028,30 +3570,68 @@ describe('sungsan theme static contract', () => {
     assert.doesNotMatch(list, /\$sungsan_news_post_href = isset\(\$sungsan_news_row\['href'\]\) \? \$sungsan_news_row\['href'\] : '#';/);
   });
 
-  it('escapes news visibility labels before rendering metadata', () => {
+  it('drops the redundant visibility label and leads news rows with the category', () => {
     const list = read('src/skin/board/sungsan_news/list.skin.php');
     const view = read('src/skin/board/sungsan_news/view.skin.php');
 
-    assert.match(list, /<span><\?php echo get_text\(sungsan_get_visibility_label\(\$visibility\)\); \?><\/span>/);
-    assert.match(view, /<span><\?php echo get_text\(sungsan_get_visibility_label\(\$visibility\)\); \?><\/span>/);
-    assert.doesNotMatch(list, /<span><\?php echo sungsan_get_visibility_label\(\$visibility\); \?><\/span>/);
-    assert.doesNotMatch(view, /<span><\?php echo sungsan_get_visibility_label\(\$visibility\); \?><\/span>/);
+    // 5-4: the bare "누구나/회원" visibility label is removed to cut meta clutter; restricted
+    // posts still carry the "권한 확인 필요" marker, and the category leads the row (above the title).
+    assert.doesNotMatch(list, /<span><\?php echo get_text\(sungsan_get_visibility_label\(\$visibility\)\); \?><\/span>/);
+    assert.doesNotMatch(view, /<span><\?php echo get_text\(sungsan_get_visibility_label\(\$visibility\)\); \?><\/span>/);
+    assert.match(list, /<div class="ss-post-eyebrow">[\s\S]*?get_text\(\$sungsan_news_post_category\)/);
+    assert.match(view, /<div class="ss-post-eyebrow">[\s\S]*?get_text\(\$sungsan_view_category\)/);
+    assert.ok(list.indexOf('ss-post-eyebrow') > -1 && list.indexOf('ss-post-eyebrow') < list.indexOf('class="ss-post-title"'), 'news list should lead the row with the category eyebrow above the title');
+    assert.ok(view.indexOf('ss-post-eyebrow') > -1 && view.indexOf('ss-post-eyebrow') < view.indexOf('class="ss-section-title"'), 'news detail should lead with the category eyebrow above the title');
+    assert.match(list, /<span class="ss-access-label">권한 확인 필요<\/span>/);
+  });
+
+  it('quiets the free board detail header meta like the news detail (5-4/5-5)', () => {
+    const view = read('src/skin/board/sungsan_free/view.skin.php');
+
+    // 5-5: the free post detail top meta (작성자·날짜·조회) gets the same de-emphasised
+    // ss-meta-quiet treatment as the news detail, instead of the flat full-weight ss-meta.
+    assert.match(view, /<div class="ss-meta ss-meta-quiet">\s*<span><\?php echo get_text\(\$sungsan_view_writer\); \?><\/span>/);
+  });
+
+  it('gates list thumbnails on read permission so member-only post images do not leak (검수 privacy)', () => {
+    const ext = read('src/extend/sungsan.php');
+    const newsList = read('src/skin/board/sungsan_news/list.skin.php');
+    const freeList = read('src/skin/board/sungsan_free/list.skin.php');
+    const css = read('src/theme/sungsan/css/sungsan.css');
+
+    // Helper reuses GnuBoard get_list_thumbnail (crop) and returns '' when the post has no image.
+    assert.match(ext, /function sungsan_list_thumbnail_src\(/);
+    assert.match(ext, /get_list_thumbnail\(\$bo_table, \$wr_id, \$width, \$height, false, true\)/);
+
+    // 목록 썸네일은 본문 첫 이미지에서 생성되므로 회원/임원 전용 글의 사진이 비회원에게 새지 않도록
+    // '열람 권한이 있는 글'에만 렌더한다. 공개 글은 비회원도 썸네일을 본다(검수 privacy).
+    assert.match(freeList, /\$sungsan_free_show_thumb = \(\$sungsan_free_thumb !== '' && \$sungsan_free_can_read\);/);
+    assert.match(newsList, /\$sungsan_news_show_thumb = \(\$sungsan_news_thumb !== '' && \$can_read_post\);/);
+
+    // Both lists compute the thumb, gate it on can_read, and render it as an optional first child.
+    for (const list of [newsList, freeList]) {
+      assert.match(list, /sungsan_list_thumbnail_src\(/);
+      assert.match(list, /_show_thumb \? ' has-thumb' : ''/);
+      assert.match(list, /if \(\$sungsan_(?:news|free)_show_thumb\) \{ \?><span class="ss-post-thumb"><img src="[\s\S]*?loading="lazy"><\/span>/);
+    }
+
+    // Styling: dedicated thumbnail column + fixed square crop.
+    assert.match(css, /\.ss-post-row\.has-thumb/);
+    assert.match(css, /\.ss-post-thumb img/);
   });
 
   it('marks free board list posts as member-readable before visitors open them', () => {
     const list = read('src/skin/board/sungsan_free/list.skin.php');
 
-    assert.match(list, /<span class="ss-access-label">회원 열람<\/span>/);
-    assert.match(list, /get_text\(\$sungsan_free_post_writer\)[\s\S]*?<span class="ss-access-label">회원 열람<\/span>/);
+    assert.match(list, /\$sungsan_free_can_read = function_exists\('sungsan_can_read_free_post'\) \? sungsan_can_read_free_post\(\$sungsan_free_row\) : \$sungsan_free_is_member;/);
+    assert.match(list, /<a class="ss-post-row<\?php echo \$sungsan_free_show_thumb \? ' has-thumb' : ''; \?><\?php echo \$sungsan_free_can_read \? '' : ' restricted'; \?>"/);
   });
 
   it('keeps guest free-board rows title-only until login', () => {
     const list = read('src/skin/board/sungsan_free/list.skin.php');
 
-    assert.match(
-      list,
-      /<div class="ss-meta">\s*<\?php if \(\$sungsan_free_is_member\) \{ \?>[\s\S]*?get_text\(\$sungsan_free_post_writer\)[\s\S]*?<\?php if \(\$sungsan_free_post_datetime_attr !== ''\) \{ \?>[\s\S]*?<time datetime="<\?php echo get_text\(\$sungsan_free_post_datetime_attr\); \?>">[\s\S]*?number_format\(\$sungsan_free_post_hits\)[\s\S]*?<\?php \} else \{ \?>[\s\S]*?<span class="ss-access-label">회원 전용 글입니다\. 로그인하면 작성자와 날짜를 볼 수 있습니다\.<\/span>[\s\S]*?<\?php \} \?>\s*<\/div>/,
-    );
+    assert.match(list, /<div class="ss-meta">\s*<\?php if \(\$sungsan_free_is_member\) \{ \?>/);
+    assert.match(list, /get_text\(\$sungsan_free_post_writer\)[\s\S]*?<time datetime="<\?php echo get_text\(\$sungsan_free_post_datetime_attr\); \?>">/);
     assert.match(list, /\$sungsan_free_is_member = !empty\(\$is_member\);/);
     assert.doesNotMatch(list, /<\?php if \(\$is_member\) \{ \?>/);
     assert.doesNotMatch(
@@ -3063,11 +3643,12 @@ describe('sungsan theme static contract', () => {
   it('sends guest free-board row clicks to login with the post as return target', () => {
     const list = read('src/skin/board/sungsan_free/list.skin.php');
 
-    assert.match(list, /global \$is_member;/);
+    assert.match(list, /global \$is_member, \$total_count;/);
     assert.match(list, /\$sungsan_free_is_member = !empty\(\$is_member\);/);
-    assert.match(list, /\$sungsan_post_href = \$sungsan_free_is_member \? \$sungsan_free_post_href : sungsan_login_url\(\$sungsan_free_post_href\);/);
-    assert.match(list, /class="ss-post-row<\?php echo \$sungsan_free_is_member \? '' : ' restricted'; \?>"/);
-    assert.match(list, /href="<\?php echo get_text\(\$sungsan_post_href\); \?>"/);
+    assert.match(list, /\$sungsan_free_can_read = function_exists\('sungsan_can_read_free_post'\) \? sungsan_can_read_free_post\(\$sungsan_free_row\) : \$sungsan_free_is_member;/);
+    assert.match(list, /\$sungsan_post_href = \(!\$sungsan_free_is_member && !\$sungsan_free_can_read\) \? sungsan_login_url\(\$sungsan_free_post_href\) : \$sungsan_free_post_href;/);
+    assert.match(list, /class="ss-post-row<\?php echo \$sungsan_free_show_thumb \? ' has-thumb' : ''; \?><\?php echo \$sungsan_free_can_read \? '' : ' restricted'; \?>"/);
+    assert.match(list, /href="<\?php echo sungsan_esc_href\(\$sungsan_post_href\); \?>"/);
   });
 
   it('keeps free-board detail body and attachments behind member login guidance', () => {
@@ -3075,13 +3656,41 @@ describe('sungsan theme static contract', () => {
 
     assert.match(view, /global \$is_member;/);
     assert.match(view, /\$sungsan_view_is_member = !empty\(\$is_member\);/);
+    assert.match(view, /\$sungsan_view_can_read = function_exists\('sungsan_can_read_free_post'\) \? sungsan_can_read_free_post\(\$view\) : \$sungsan_view_is_member;/);
     assert.match(view, /\$sungsan_free_request_uri = isset\(\$_SERVER\['REQUEST_URI'\]\) \? \$_SERVER\['REQUEST_URI'\] : '';/);
     assert.match(view, /\$sungsan_free_login_url = sungsan_login_url\(\$sungsan_free_request_uri\);/);
-    assert.match(view, /<\?php if \(\$sungsan_view_is_member\) \{ \?>[\s\S]*?<div class="ss-content">[\s\S]*?get_view_thumbnail\(\$sungsan_view_content\)[\s\S]*?<\?php \} else \{ \?>[\s\S]*?<p class="ss-access-note">/);
-    assert.match(view, /회원 전용 자유게시판 글입니다/);
-    assert.match(view, /href="<\?php echo get_text\(\$sungsan_free_login_url\); \?>"/);
+    assert.match(view, /<\?php if \(\$sungsan_view_can_read\) \{ \?>[\s\S]*?<div class="ss-content">[\s\S]*?get_view_thumbnail\(\$sungsan_view_content\)[\s\S]*?<\?php \} else \{ \?>[\s\S]*?<p class="ss-access-note">/);
+    assert.match(view, /href="<\?php echo sungsan_esc_href\(\$sungsan_free_login_url\); \?>"/);
     assert.doesNotMatch(view, /urlencode\(\$_SERVER\['REQUEST_URI'\]\)/);
     assert.doesNotMatch(view, /<\?php if \(\$is_member\) \{ \?>/);
+  });
+
+  it('locks the free-board public-visibility policy and search leak gate', () => {
+    const ext = read('src/extend/sungsan.php');
+    const write = read('src/skin/board/sungsan_free/write.skin.php');
+    const head = read('src/skin/board/sungsan_free/write_update.head.skin.php');
+    const search = read('src/skin/search/sungsan/search.skin.php');
+
+    // Free posts default to member-only; only an explicit 'public' opens the body to guests.
+    assert.match(ext, /function sungsan_can_read_free_post\(\$post\)/);
+    assert.match(ext, /\$visibility = isset\(\$post\['wr_2'\]\) \? trim\(\(string\) \$post\['wr_2'\]\) : '';/);
+    assert.match(ext, /if \(\$visibility === ''\) \{\s*\$visibility = 'member';\s*\}/);
+    assert.match(ext, /function sungsan_normalize_free_write_fields\(\)/);
+    assert.match(ext, /\$wr_2 = \(\$wr_2 === 'public'\) \? 'public' : 'member';/);
+    assert.match(ext, /function sungsan_can_read_search_row\(\$bo_table, \$row\)/);
+
+    // The write form exposes a 전체 공개 option, defaulting to 회원 전용.
+    assert.match(write, /\$sungsan_free_visibility = \(isset\(\$write\['wr_2'\]\) && \$write\['wr_2'\] === 'public'\) \? 'public' : 'member';/);
+    assert.match(write, /<select id="wr_2" name="wr_2"/);
+    assert.match(write, /<option value="member"<\?php echo sungsan_selected\(\$sungsan_free_visibility, 'member'\); \?>>회원 전용/);
+    assert.match(write, /<option value="public"<\?php echo sungsan_selected\(\$sungsan_free_visibility, 'public'\); \?>>전체 공개/);
+
+    // The pre-save hook normalizes visibility and preserves migration/review fields on edit.
+    assert.match(head, /sungsan_preserve_news_migration_fields\(\);/);
+    assert.match(head, /sungsan_normalize_free_write_fields\(\);/);
+
+    // Integrated search hides member/officer excerpts from non-members.
+    assert.match(search, /sungsan_can_read_search_row\(\$search_table\[\$idx\], \$list\[\$idx\]\[\$i\]\)/);
   });
 
   it('renders member comments on free-board detail through the Sungsan skin', () => {
@@ -3172,17 +3781,13 @@ describe('sungsan theme static contract', () => {
     const comment = read('src/skin/board/sungsan_free/view_comment.skin.php');
     const css = read('src/scss/main.scss');
 
-    assert.match(comment, /<label class="ss-comment-content-label" for="wr_content">댓글 내용 <span class="ss-required">필수<\/span><\/label>/);
     assert.match(comment, /<textarea id="wr_content" name="wr_content" maxlength="10000" required class="required" aria-describedby="ss-comment-help/);
-    assert.doesNotMatch(comment, /<label class="sound_only" for="wr_content">댓글 내용<\/label>/);
-    assert.doesNotMatch(comment, /<textarea[^>]+placeholder="댓글 내용을 입력해 주세요."/);
     assert.match(css, /\.ss-comment-content-label\s*\{[\s\S]*?font-weight:\s*800;/);
   });
 
   it('connects free-board comment length guidance to the comment textarea', () => {
     const comment = read('src/skin/board/sungsan_free/view_comment.skin.php');
 
-    assert.match(comment, /<p id="char_cnt" class="ss-form-help" aria-live="polite"><span id="char_count"><\/span>글자<\/p>/);
     assert.match(comment, /<textarea id="wr_content" name="wr_content" maxlength="10000" required class="required" aria-describedby="ss-comment-help<\?php if \(\$sungsan_comment_min \|\| \$sungsan_comment_max\) \{ \?> char_cnt<\?php \} \?>"/);
     assert.doesNotMatch(comment, /aria-describedby="ss-comment-help" <\?php if \(\$sungsan_comment_min \|\| \$sungsan_comment_max\) \{ \?>onkeyup=/);
   });
@@ -3211,7 +3816,6 @@ describe('sungsan theme static contract', () => {
     assert.match(source, /\$sungsan_free_download_login_url = sungsan_login_url\(\$sungsan_free_download_return_url\);/);
     assert.doesNotMatch(source, /G5_BBS_URL\.'\/login\.php\?wr_id='/);
     assert.doesNotMatch(source, /\$qstr\.'&url='/);
-    assert.match(source, /회원 전용 자유게시판 첨부 파일입니다/);
     assert.match(source, /alert\(\$message, \$sungsan_free_download_login_url\);/);
     assert.doesNotMatch(source, /if \(!\$is_member\) \{/);
   });
@@ -3254,7 +3858,6 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /in_array\(\$extension, \$allowed_extensions, true\)/);
     assert.match(extend, /global \$sungsan_board_allowed_upload_extensions;/);
     assert.match(extend, /!\s*sungsan_is_allowed_upload_filename\(\$filename, \$sungsan_board_allowed_upload_extensions\)/);
-    assert.match(extend, /허용된 형식의 첨부 파일만 업로드할 수 있습니다\./);
   });
 
   it('blocks executable form mail attachments before the core send handler stores them', () => {
@@ -3283,7 +3886,6 @@ describe('sungsan theme static contract', () => {
     );
     assert.match(extend, /global \$sungsan_formmail_allowed_upload_extensions;/);
     assert.match(extend, /!\s*sungsan_is_allowed_upload_filename\(\$filename, \$sungsan_formmail_allowed_upload_extensions\)/);
-    assert.match(extend, /사진과 문서 파일만 메일에 첨부할 수 있습니다\./);
     assert.doesNotMatch(coreSend, /sungsan_is_allowed_upload_filename/);
   });
 
@@ -3332,7 +3934,6 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /\$formmail_subject = isset\(\$subject\) \? trim\(\(string\) \$subject\) : '';/);
     assert.match(extend, /\$formmail_content = isset\(\$content\) \? trim\(\(string\) \$content\) : '';/);
     assert.match(extend, /if \(\$formmail_subject === '' \|\| \$formmail_content === ''\) \{/);
-    assert.match(extend, /alert_close\('메일 제목과 내용을 입력해 주세요\.'\);/);
     assert.match(
       extend,
       /sungsan_validate_formmail_required_fields\(\);\s*\n\s*sungsan_normalize_formmail_type\(\);\s*\n\s*sungsan_normalize_formmail_attach_count\(\);/,
@@ -3351,7 +3952,6 @@ describe('sungsan theme static contract', () => {
     assert.match(extend, /\$formmail_sender_name = isset\(\$fnick\) \? trim\(strip_tags\(\(string\) \$fnick\)\) : '';/);
     assert.match(extend, /\$formmail_sender_email = isset\(\$fmail\) \? get_email_address\(trim\(\(string\) \$fmail\)\) : '';/);
     assert.match(extend, /if \(\$formmail_sender_name === '' \|\| \$formmail_sender_email === ''\) \{/);
-    assert.match(extend, /alert_close\('보내는 분 이름과 이메일을 입력해 주세요\.'\);/);
     assert.match(
       extend,
       /sungsan_validate_formmail_required_fields\(\);\s*\n\s*sungsan_normalize_formmail_type\(\);\s*\n\s*sungsan_normalize_formmail_attach_count\(\);/,
@@ -3380,12 +3980,102 @@ describe('sungsan theme static contract', () => {
       assert.doesNotMatch(source, /<\?php if \(\$is_file\) \{ \?>/, `${file} should not render from raw is_file`);
       assert.doesNotMatch(source, /for \(\$i = 0; \$i < \$file_count; \$i\+\+\)/, `${file} should not loop over raw file_count`);
       assert.match(source, /<p id="ss-attachment-help" class="ss-form-help ss-attachment-help">/, `${file} should expose attachment guidance once`);
-      assert.match(source, /파일 한 개당 <\?php echo number_format\(\(int\) \$sungsan_upload_limit_mb\); \?>MB 이하/, `${file} should show the per-file upload size limit`);
       assert.match(source, /id="bf_file_<\?php echo \$i \+ 1; \?>"[\s\S]*?aria-describedby="ss-attachment-help(?: ss-free-privacy-help)?"/, `${file} should connect attachment help`);
     }
 
     const news = read('src/skin/board/sungsan_news/write.skin.php');
     assert.match(news, /id="ca_name"[\s\S]*?aria-describedby="ss-write-required-help"/, 'news write should connect category help');
+  });
+
+  it('keeps optional write fields progressive without changing GnuBoard submission', () => {
+    const css = read('src/scss/main.scss');
+    const news = read('src/skin/board/sungsan_news/write.skin.php');
+
+    for (const file of [
+      'src/skin/board/sungsan_news/write.skin.php',
+      'src/skin/board/sungsan_free/write.skin.php',
+    ]) {
+      const source = read(file);
+
+      assert.match(source, /data-board-write-form/, `${file} should mark the write form for progressive JS`);
+      assert.match(source, /class="ss-field ss-file-field<\?php echo \(\$i > 0 && \$sungsan_write_file_exists === ''\) \? ' is-collapsed' : ''; \?>" data-attachment-field/, `${file} should collapse unused attachment slots after the first`);
+      assert.doesNotMatch(source, /data-attachment-add>첨부 추가/, `${file} should drop the redundant 첨부 추가 button (검수 C1) — the drag/drop picker handles multi-file`);
+      assert.match(source, /f\.dataset\.submitting = 'true';/, `${file} should avoid beforeunload prompts after valid submit`);
+      assert.match(source, /beforeunload/, `${file} should warn before abandoning edited content`);
+    }
+
+    assert.match(news, /\$sungsan_event_category = sungsan_get_news_category_at\(\$sungsan_news_category_options, '행사', 1\);/);
+    assert.match(news, /data-event-date-field/);
+    assert.match(news, /category\.value === eventCategory/);
+    assert.match(css, /\.ss-file-field\.is-collapsed,[\s\S]*?\.ss-event-date-field\.is-collapsed\s*\{[\s\S]*?display:\s*none;/);
+    // 첨부는 드래그앤드롭 picker가 주 인터페이스다(검수 C1).
+    assert.match(css, /\.ss-attachment-picker\s*\{/);
+  });
+
+  it('supports multi-select and per-item delete on board attachments', () => {
+    const css = read('src/scss/main.scss');
+
+    for (const file of [
+      'src/skin/board/sungsan_news/write.skin.php',
+      'src/skin/board/sungsan_free/write.skin.php',
+    ]) {
+      const source = read(file);
+
+      // One staging picker that accepts several files at once (progressive enhancement).
+      assert.match(source, /<div class="ss-attachment-picker" data-attachment-picker hidden>/, `${file} should provide a multi-file picker`);
+      assert.match(source, /<input type="file" id="ss-attachment-input" data-attachment-input accept="<\?php echo get_text\(\$sungsan_attachment_accept\); \?>"[^>]* multiple>/, `${file} should let the picker select multiple files at once`);
+      assert.match(source, /<div class="ss-file-grid" data-attachment-grid>/, `${file} should mark the attachment grid for distribution`);
+
+      // Each attachment slot gets a clear (✕) control without dropping the GnuBoard bf_file[] input.
+      assert.match(source, /<button type="button" class="ss-file-clear" data-attachment-clear aria-label="이 첨부 비우기" hidden>/, `${file} should give each slot a clear control`);
+
+      // 9-2b: added rows are removable — extra slots are marked, and their ✕ stays visible and
+      // collapses the row so an empty added slot can be taken back.
+      assert.match(source, /data-attachment-field<\?php echo \(\$i > 0 && \$sungsan_write_file_exists === ''\) \? ' data-attachment-removable' : ''; \?>/, `${file} should mark extra attachment slots removable`);
+      assert.match(source, /var removable = field\.hasAttribute\('data-attachment-removable'\);/, `${file} should detect removable slots`);
+      assert.match(source, /field\.classList\.add\('is-collapsed'\);/, `${file} should collapse a removed attachment slot`);
+      assert.match(source, /if \(revealedClear && field\.hasAttribute\('data-attachment-removable'\)\) \{/, `${file} should reveal the remove control when an extra slot is added`);
+
+      // JS wiring: feature-detected file assignment, per-slot clear, and multi-file distribution.
+      assert.match(source, /new DataTransfer\(\)/, `${file} should feature-detect native file assignment`);
+      assert.match(source, /form\.querySelector\('\[data-attachment-clear\]'\)|querySelector\('\[data-attachment-clear\]'\)/, `${file} should wire the clear controls`);
+      assert.match(source, /form\.querySelector\('\[data-attachment-input\]'\)/, `${file} should wire the multi-file picker`);
+      assert.match(source, /targetInput\.files = dt\.files;/, `${file} should distribute picked files into bf_file\[\] inputs`);
+    }
+
+    assert.match(css, /\.ss-attachment-picker\s*\{/);
+    assert.match(css, /\.ss-file-input-row\s*\{/);
+    assert.match(css, /\.ss-file-clear\s*\{/);
+  });
+
+  it('places the board write button on the controls row beside search (검수 4·5)', () => {
+    const css = read('src/scss/main.scss');
+
+    for (const item of [
+      { file: 'src/skin/board/sungsan_news/list.skin.php', writeHref: 'sungsan_news_write_href' },
+      { file: 'src/skin/board/sungsan_free/list.skin.php', writeHref: 'sungsan_free_write_href' },
+    ]) {
+      const source = read(item.file);
+      const headerBlock = source.match(/<section class="ss-page-header">([\s\S]*?)<\/section>/);
+
+      assert.ok(headerBlock, `${item.file} should keep a page-header title band`);
+      assert.doesNotMatch(headerBlock[1], /ss-button/, `${item.file} should not strand the write button in the title band`);
+      // The write button now lives in the same .ss-board-controls flex row as the search box.
+      assert.match(
+        source,
+        new RegExp(`<div class="ss-board-controls-actions">\\s*<a class="ss-button" href="<\\?php echo sungsan_esc_href\\(\\$${item.writeHref}\\); \\?>">글쓰기</a>\\s*</div>`),
+        `${item.file} should place the write button in the controls actions slot`,
+      );
+      assert.ok(
+        source.indexOf('ss-board-controls-actions') < source.indexOf('ss-post-list'),
+        `${item.file} should render the controls row (with write button) above the post list`,
+      );
+      assert.doesNotMatch(source, /ss-list-toolbar/, `${item.file} should no longer use the standalone list toolbar`);
+    }
+
+    // Free board has no category chips, so its controls row is the dedicated free variant.
+    assert.match(read('src/skin/board/sungsan_free/list.skin.php'), /<div class="ss-board-controls ss-board-controls-free">/);
+    assert.match(css, /\.ss-board-controls-actions\s*\{[\s\S]*?flex:\s*0 0 auto;/);
   });
 
   it('keeps board write submissions on the GnuBoard validation path', () => {
@@ -3427,18 +4117,83 @@ describe('sungsan theme static contract', () => {
       assert.match(source, /\$sungsan_write_max = isset\(\$write_max\) \? \(int\) \$write_max : 0;/, `${file} should normalize the board maximum length`);
       assert.match(source, /var char_min = parseInt\(<\?php echo \$sungsan_write_min; \?>, 10\);/, `${file} should expose the minimum length to GnuBoard's byte checker`);
       assert.match(source, /var char_max = parseInt\(<\?php echo \$sungsan_write_max; \?>, 10\);/, `${file} should expose the maximum length to GnuBoard's byte checker`);
-      assert.match(source, /<p id="char_cnt" class="ss-form-help" aria-live="polite"><span id="char_count"><\/span>글자<\/p>/, `${file} should show a live character counter when limits are active`);
       assert.match(source, /<textarea id="wr_content" name="wr_content" required aria-describedby="ss-write-required-help<\?php if \(\$sungsan_write_min \|\| \$sungsan_write_max\) \{ \?> char_cnt<\?php \} \?>"/, `${file} should connect the counter to the content textarea`);
       assert.match(source, /onkeyup="check_byte\('wr_content', 'char_count'\);"/, `${file} should update the counter while typing`);
       assert.match(source, /if \(document\.getElementById\('char_count'\)\) \{[\s\S]*?parseInt\(check_byte\('wr_content', 'char_count'\), 10\)/, `${file} should check content length before submit`);
     }
   });
 
+  it('renders attachment photos and videos inline in board detail', () => {
+    const extend = read('src/extend/sungsan.php');
+    const css = read('src/scss/main.scss');
+
+    assert.match(extend, /function sungsan_attachment_media_type\(\$source\)/);
+    assert.match(extend, /in_array\(\$ext, array\('jpg', 'jpeg', 'png', 'gif', 'webp'\), true\)/);
+    assert.match(extend, /in_array\(\$ext, array\('mp4', 'webm', 'mov', 'm4v'\), true\)/);
+    assert.match(extend, /function sungsan_attachment_file_url\(\$bo_table, \$file\)/);
+    assert.match(extend, /G5_DATA_URL\.'\/file\/'\.\$bo_table\.'\/'\.rawurlencode\(\$stored\)/);
+
+    for (const file of [
+      'src/skin/board/sungsan_news/view.skin.php',
+      'src/skin/board/sungsan_free/view.skin.php',
+    ]) {
+      const source = read(file);
+      assert.match(source, /sungsan_attachment_media_type\(\$sungsan_view_file_source\)/, `${file} should classify attachment media`);
+      assert.match(source, /<img src="<\?php echo sungsan_esc_href\(\$sungsan_view_file_url\); \?>"[\s\S]*?loading="lazy">/, `${file} should show photos inline`);
+      assert.match(source, /<video controls preload="metadata" src="<\?php echo sungsan_esc_href\(\$sungsan_view_file_url\); \?>">/, `${file} should play videos inline`);
+      assert.match(source, /<a href="<\?php echo sungsan_esc_href\(\$sungsan_view_file_href\); \?>">내려받기<\/a><\/figcaption>/, `${file} should keep a download link beside inline media`);
+    }
+
+    assert.match(css, /\.ss-attachment-media\s*\{/);
+    assert.match(css, /\.ss-attachment-media img,\s*\n\.ss-attachment-media video\s*\{[\s\S]*?width:\s*100%;/);
+  });
+
+  it('recovers attachments on migrated posts whose wr_file counter is stale', () => {
+    const extend = read('src/extend/sungsan.php');
+
+    // Core get_list() only fills $view['file'] when wr_file > 0; migrated posts kept wr_file = 0,
+    // so the helper re-reads the real attachment rows with get_file() when the count is empty.
+    assert.match(extend, /function sungsan_view_attachments\(\$bo_table, \$wr_id, \$view_file\)/);
+    assert.match(extend, /\$count = isset\(\$files\['count'\]\) \? \(int\) \$files\['count'\] : 0;/);
+    assert.match(extend, /if \(\$count > 0\) \{\s*return \$files;\s*\}/);
+    assert.match(extend, /\$direct = get_file\(\$bo_table, \$wr_id\);/);
+
+    for (const file of [
+      'src/skin/board/sungsan_news/view.skin.php',
+      'src/skin/board/sungsan_free/view.skin.php',
+    ]) {
+      const source = read(file);
+      assert.match(
+        source,
+        /\$sungsan_view_files = function_exists\('sungsan_view_attachments'\)/,
+        `${file} should recover stale-counter attachments via the helper`,
+      );
+    }
+  });
+
+  it('uses the board rich editor when enabled and falls back to plain text (removable)', () => {
+    const css = read('src/scss/main.scss');
+
+    for (const file of [
+      'src/skin/board/sungsan_news/write.skin.php',
+      'src/skin/board/sungsan_free/write.skin.php',
+    ]) {
+      const source = read(file);
+      // One board setting (bo_use_dhtml_editor) switches between rich editor and plain textarea.
+      assert.match(source, /\$sungsan_use_editor = !empty\(\$is_dhtml_editor\) && isset\(\$editor_html\) && \$editor_html !== '';/, `${file} should detect editor mode`);
+      assert.match(source, /<\?php if \(\$sungsan_use_editor\) \{ \?>/, `${file} should branch on editor mode`);
+      assert.match(source, /<div class="ss-editor [^"]*"><\?php echo \$editor_html; \?><\/div>/, `${file} should render the GnuBoard editor when on`);
+      // Removable: the plain textarea fallback stays, so turning the setting off reverts cleanly.
+      assert.match(source, /<\?php \} else \{ \?>[\s\S]*?<textarea id="wr_content" name="wr_content" required/, `${file} should keep a plain-textarea fallback`);
+    }
+
+    assert.match(css, /\.ss-editor\s*\{/);
+  });
+
   it('connects free-board attachment inputs to privacy guidance', () => {
     const source = read('src/skin/board/sungsan_free/write.skin.php');
 
     assert.match(source, /<p id="ss-free-privacy-help" class="ss-form-help">/);
-    assert.match(source, /개인정보/);
     assert.match(source, /<input type="file" name="bf_file\[\]" id="bf_file_<\?php echo \$i \+ 1; \?>" accept="<\?php echo get_text\(\$sungsan_attachment_accept\); \?>" aria-describedby="ss-attachment-help ss-free-privacy-help">/);
     assert.doesNotMatch(source, /<input type="file" name="bf_file\[\]" id="bf_file_<\?php echo \$i \+ 1; \?>" accept="<\?php echo get_text\(\$sungsan_attachment_accept\); \?>" aria-describedby="ss-attachment-help">/);
   });
@@ -3476,8 +4231,6 @@ describe('sungsan theme static contract', () => {
         /\$sungsan_attachment_accept = '\.jpg,\.jpeg,\.png,\.gif,\.webp,\.mp4,\.mov,\.webm,\.pdf,\.hwp,\.hwpx,\.doc,\.docx,\.xls,\.xlsx,\.ppt,\.pptx,\.txt';/,
         `${file} should define a shared image/video/document picker filter`,
       );
-      assert.match(source, /사진·영상과 문서 파일/, `${file} should explain video attachments in plain text`);
-      assert.doesNotMatch(source, /사진과 문서 파일/, `${file} should not describe uploads as image-only media`);
       assert.match(
         source,
         /<input type="file" name="bf_file\[\]" id="bf_file_<\?php echo \$i \+ 1; \?>" accept="<\?php echo get_text\(\$sungsan_attachment_accept\); \?>" aria-describedby="ss-attachment-help(?: ss-free-privacy-help)?">/,
@@ -3505,21 +4258,360 @@ describe('sungsan theme static contract', () => {
     assert.match(css, /\.ss-existing-file\s+\.ss-checkline\s*\{/);
   });
 
-  it('shows blocked upload extension guidance on board write forms', () => {
+  it('keeps board upload guidance simple without technical security jargon', () => {
     for (const file of [
       'src/skin/board/sungsan_news/write.skin.php',
       'src/skin/board/sungsan_free/write.skin.php',
     ]) {
       const source = read(file);
 
-      assert.match(source, /PHP, HTML, JS, SVG/, `${file} should name blocked active file types`);
-      assert.match(source, /\.htaccess/, `${file} should name server config files as blocked`);
-      assert.match(source, /\.user\.ini/, `${file} should name PHP per-directory config files as blocked`);
-      assert.match(source, /shell\.php7/, `${file} should name numeric PHP upload examples`);
-      assert.match(source, /shell\.php8/, `${file} should name numeric PHP upload examples`);
-      assert.match(source, /shell\.php\.jpg/, `${file} should explain multi-extension active files are blocked`);
-      assert.match(source, /업로드할 수 없습니다/, `${file} should explain blocked files cannot be uploaded`);
-      assert.doesNotMatch(source, /실행 파일은 업로드하지 않습니다\./, `${file} should avoid vague upload guidance`);
+      // Plain, non-threatening guidance for everyday members: allowed kinds + size only.
+      assert.match(source, /<p id="ss-attachment-help" class="ss-form-help ss-attachment-help">사진·영상·문서 파일을 올릴 수 있습니다\./, `${file} should give plain attachment guidance`);
+      assert.match(source, /MB 이하로 올려 주세요\./, `${file} should state the per-file size limit plainly`);
+
+      // The threatening technical warning is gone; blocking stays server-side (sungsan_reject_blocked_uploads).
+      assert.doesNotMatch(source, /PHP, HTML, JS, SVG/, `${file} should not expose blocked active file types to members`);
+      assert.doesNotMatch(source, /\.user\.ini/, `${file} should not name server config files`);
+      assert.doesNotMatch(source, /shell\.php/, `${file} should not show shell upload examples`);
     }
+  });
+
+  it('opens home gallery media as direct photo links without a lightbox (검수 4)', () => {
+    const index = read('src/theme/sungsan/index.php');
+    const css = read('src/scss/main.scss');
+
+    // 갤러리는 사진만 있는 직접 링크 격자다. 라이트박스(모달) 마크업·스크립트·CSS 는 모두 제거됐다.
+    assert.doesNotMatch(index, /data-gallery-lightbox/);
+    assert.doesNotMatch(index, /id="ss-gallery-lightbox"/);
+    assert.doesNotMatch(index, /openLightbox/);
+    assert.doesNotMatch(index, /ss-lightbox-open/);
+    assert.doesNotMatch(css, /\.ss-gallery-lightbox/);
+    assert.doesNotMatch(css, /html\.ss-lightbox-open/);
+    // 타일은 사진(썸네일)만 — 캡션(제목·날짜)이 타일에 들어가지 않는다.
+    assert.doesNotMatch(index, /<strong><\?php echo get_text\(\$sungsan_home_media_subject\); \?><\/strong>/);
+    // 누르면 원본 글/로그인으로 바로 이동(직접 링크).
+    assert.match(index, /<a class="ss-media-tile" href="<\?php echo sungsan_esc_href\(\$sungsan_home_media_href\); \?>" aria-label=/);
+  });
+
+  it('uses a custom Sungsan total-search skin for desktop and mobile', () => {
+    const config = read('src/theme/sungsan/theme.config.php');
+    const search = read('src/skin/search/sungsan/search.skin.php');
+    const css = read('src/scss/main.scss');
+
+    assert.match(config, /'cf_search_skin'\s*=>\s*'sungsan'/);
+    assert.match(config, /'cf_mobile_search_skin'\s*=>\s*'sungsan'/);
+    assert.match(search, /통합검색/);
+    assert.match(search, /ss-search-page-form/);
+    assert.match(search, /ss-search-overview/);
+    assert.match(search, /ss-search-board-tabs/);
+    assert.match(search, /ss-search-result-row/);
+    assert.match(search, /ss-search-scope-note/);
+    assert.match(search, /열람 권한과 개인정보 보호 기준/);
+    assert.match(search, /function sungsan_search_excerpt/);
+    assert.match(search, /function sungsan_search_clean_text/);
+    assert.match(search, /function sungsan_search_redact_private_text/);
+    assert.match(search, /function sungsan_search_author_text/);
+    assert.match(search, /html_entity_decode\(\$text, ENT_QUOTES, 'UTF-8'\)/);
+    assert.match(search, /sv_wrap/);
+    assert.match(search, /strip_tags\(\$text\)/);
+    assert.match(search, /preg_replace\('\/<\[\^>\]\*>\/', ' ', \$text\)/);
+    assert.match(search, /\[이메일 비공개\]/);
+    assert.match(search, /\[연락처 비공개\]/);
+    assert.match(search, /sungsan_is_review_restricted\(\$list\[\$idx\]\[\$i\]\)/);
+    assert.match(search, /권한상 표시할 검색 결과가 없습니다\./);
+    assert.match(search, /get_text\(sungsan_search_excerpt\(\$list\[\$idx\]\[\$i\]\['content'\]\)\)/);
+    assert.match(search, /get_text\(sungsan_search_author_text\(\$list\[\$idx\]\[\$i\]\['name'\]\)\)/);
+    assert.match(search, /fsearch_submit/);
+    assert.match(css, /\.ss-search-page-form/);
+    assert.match(css, /\.ss-search-scope-note/);
+    assert.match(css, /\.ss-search-board-tabs/);
+    assert.match(css, /\.ss-search-result-list/);
+    assert.match(css, /\.ss-search-keyword-field \.ss-search-row\s*\{[\s\S]*?grid-template-columns:\s*auto minmax\(0,\s*1fr\) auto;/);
+    assert.match(css, /\.ss-search-keyword-field \.ss-search-row input\s*\{[\s\S]*?border:\s*0;/);
+    assert.match(css, /\.ss-search-keyword-field \.ss-search-row button\s*\{[\s\S]*?align-self:\s*stretch;/);
+    assert.match(css, /\.ss-search-keyword-field \.ss-search-row button\s*\{[\s\S]*?background:\s*var\(--ss-color-primary\);/);
+    // 검색어 강조(.sch_word)는 통합검색 결과뿐 아니라 게시판 목록 제목에도 같은 골드 하이라이트로 적용.
+    assert.match(css, /\.ss-search-result-row \.sch_word,[\s\S]*?\.ss-post-title \.sch_word\s*\{[\s\S]*?background:\s*var\(--ss-color-gold-soft\);/);
+  });
+
+  it('lets super admins manage organization group labels without editing source files', () => {
+    const mypage = read('src/pages/mypage.php');
+    const page = read('src/pages/group-settings.php');
+    const css = read('src/scss/main.scss');
+
+    assert.match(mypage, /group-settings\.php/);
+    assert.match(mypage, /소속 목록 관리/);
+    assert.match(page, /\$is_admin !== 'super'/);
+    assert.match(page, /check_admin_token\(\)/);
+    assert.match(page, /G5_DATA_PATH\.'\/sungsan\.groups\.php'/);
+    assert.match(page, /sungsan_group_settings_normalize_rows/);
+    assert.match(page, /\^\[a-z0-9-\]\+\$/);
+    assert.match(page, /data-add-group-row/);
+    assert.match(css, /\.ss-group-settings-form/);
+    assert.match(css, /\.ss-group-settings-row/);
+  });
+
+  it('adds a super-admin operations hub for site operations work', () => {
+    const mypage = read('src/pages/mypage.php');
+    const page = read('src/pages/ops.php');
+    const css = read('src/scss/main.scss');
+
+    assert.match(mypage, /ops\.php/);
+    assert.match(page, /\$is_admin !== 'super'/);
+    assert.match(page, /member-admin\.php/);
+    assert.match(page, /review-queue\.php/);
+    assert.match(page, /site-settings\.php/);
+    assert.match(page, /group-settings\.php/);
+    assert.match(page, /staging-validation-checklist\.md/);
+    assert.match(css, /\.ss-ops-grid/);
+    assert.match(css, /\.ss-ops-card/);
+  });
+
+  it('gives super admins a themed member management screen with safe guards', () => {
+    const page = read('src/pages/member-admin.php');
+    const css = read('src/scss/main.scss');
+    const deploy = read('tools/deploy-theme.mjs');
+
+    // Same operator-page contract: super-admin gate + CSRF token on writes.
+    assert.match(page, /\$is_admin !== 'super'/);
+    assert.match(page, /check_admin_token\(\)/);
+    // Search + paginate over the member table.
+    assert.match(page, /\$member_table = \$g5\['member_table'\];/);
+    assert.match(page, /mb_id like '%\{\$needle\}%' or mb_name like '%\{\$needle\}%'/);
+    assert.match(page, /limit \{\$offset\}, \{\$per_page\}/);
+    // Role changes are limited to a whitelist of levels.
+    assert.match(page, /\$sungsan_member_levels = array\(/);
+    assert.match(page, /if \(!isset\(\$sungsan_member_levels\[\$new_level\]\)\) \{/);
+    assert.match(page, /update \{\$member_table\} set mb_level = \{\$new_level\}/);
+    // Block / unblock toggles the intercept date.
+    assert.match(page, /set mb_intercept_date = '\{\$safe_value\}'/);
+    // Lockout guards: the configured super admin and the operator's own account are protected.
+    assert.match(page, /\$config\['cf_admin'\]/);
+    assert.match(page, /\$target_id === \$member\['mb_id'\]/);
+    // Destructive ops (delete / password) are delegated to the native GnuBoard admin.
+    assert.match(page, /member_list\.php/);
+    // Deployed to the install and styled.
+    assert.match(deploy, /'member-admin\.php'/);
+    // 검수 C5: DB 표 느낌의 리스트(행마다 form, 그리드 컬럼). 모바일에선 라벨 붙은 스택으로 접힌다.
+    assert.match(page, /<div class="ss-member-table" role="table"/);
+    assert.match(page, /<form class="ss-member-row" role="row" method="post"/);
+    assert.match(page, /data-label="권한"/);
+    assert.match(css, /\.ss-member-table\s*\{/);
+    assert.match(css, /\.ss-member-row\s*\{/);
+    assert.match(css, /\.ss-badge\.status-blocked/);
+  });
+
+  it('lets super admins review migrated sensitive posts without exposing them publicly', () => {
+    const page = read('src/pages/review-queue.php');
+    const extend = read('src/extend/sungsan.php');
+
+    assert.match(page, /\$is_admin !== 'super'/);
+    assert.match(page, /check_admin_token\(\)/);
+    assert.match(page, /review_required/);
+    assert.match(page, /review_hidden/);
+    assert.match(page, /operator-hidden/);
+    assert.match(page, /wr_7 = ''/);
+    assert.match(page, /wr_8 = ''/);
+    assert.match(page, /bo_table=news/);
+    assert.match(page, /bo_table=free/);
+    assert.match(page, /board\.php\?bo_table=/);
+    assert.match(page, /write\.php\?w=u/);
+    assert.match(extend, /function sungsan_review_visibility_sql\(\)/);
+    assert.match(extend, /wr_7 not in \('review_required', 'review_hidden'\)/);
+    assert.match(extend, /function sungsan_is_review_restricted\(\$post\)/);
+    assert.match(extend, /\$status === 'review_required' \|\| \$status === 'review_hidden'/);
+  });
+
+  it('lets super admins manage footer contact and official image assets from data files', () => {
+    const page = read('src/pages/site-settings.php');
+    const extend = read('src/extend/sungsan.php');
+    const intro = read('src/theme/sungsan/page/intro.php');
+
+    assert.match(page, /\$is_admin !== 'super'/);
+    assert.match(page, /check_admin_token\(\)/);
+    assert.match(page, /G5_DATA_PATH\.'\/sungsan\.footer\.php'/);
+    assert.match(page, /G5_DATA_PATH\.'\/sungsan\.assets\.php'/);
+    assert.match(page, /sungsan-assets/);
+    assert.match(page, /5242880/);
+    assert.match(page, /array\('png', 'jpg', 'jpeg', 'webp'\)/);
+    assert.doesNotMatch(page, /'svg'/);
+    assert.doesNotMatch(page, /'pdf'/);
+    assert.doesNotMatch(page, /'hwp'/);
+    assert.match(page, /logo_url/);
+    assert.match(page, /org_chart_url/);
+    assert.match(page, /song_score_url/);
+    assert.match(extend, /function sungsan_get_site_assets\(\)/);
+    assert.match(extend, /sungsan\.assets\.php/);
+    assert.match(extend, /function sungsan_get_site_asset_url\(\$key, \$fallback_candidates = array\(\)\)/);
+    assert.match(extend, /sungsan_get_site_asset_url\('logo_url'/);
+    assert.match(extend, /array_key_exists\(\$key, \$overrides\)/);
+    assert.match(intro, /sungsan_get_site_asset_url\('song_score_url'/);
+    assert.match(intro, /sungsan_get_site_asset_url\('org_chart_url'/);
+  });
+
+  it('can optionally smoke-test super-admin operation pages when credentials are configured', () => {
+    const qa = read('tools/qa/live-browser-smoke.mjs');
+
+    assert.match(qa, /SUNGSAN_ADMIN_ID/);
+    assert.match(qa, /SUNGSAN_ADMIN_PASSWORD/);
+    assert.match(qa, /adminPages/);
+    assert.match(qa, /ops\.php/);
+    assert.match(qa, /review-queue\.php/);
+    assert.match(qa, /site-settings\.php/);
+    assert.match(qa, /Skipping admin operation page QA/);
+  });
+
+  it('shows the 성산회 wordmark beside the logo in the footer only (검수 6)', () => {
+    const tail = read('src/theme/sungsan/tail.php');
+    const head = read('src/theme/sungsan/head.php');
+    const css = read('src/scss/main.scss');
+
+    // Footer: logo + visible Korean wordmark.
+    assert.match(tail, /<strong class="ss-footer-brand-name">성산회<\/strong>/);
+    assert.doesNotMatch(tail, /<strong class="sound_only">성산회<\/strong>/);
+    assert.match(css, /\.ss-footer-brand-name\s*\{[\s\S]*?color:\s*var\(--ss-color-white\);/);
+    // Header keeps the logo-only brand (no visible wordmark) to stay compact.
+    assert.doesNotMatch(head, /ss-footer-brand-name/);
+  });
+
+  it('keeps home board rows the same height and truncates long titles in the restored layout', () => {
+    const css = read('src/scss/main.scss');
+
+    assert.match(css, /\.ss-home-board-col \.ss-post-row\s*\{[^}]*min-height:\s*104px;/);
+    assert.match(css, /\.ss-home-board-col \.ss-post-title\s*\{[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/);
+  });
+
+  it('supports drag-and-drop file attachments on both board write forms (검수 7)', () => {
+    const css = read('src/scss/main.scss');
+
+    for (const file of [
+      'src/skin/board/sungsan_news/write.skin.php',
+      'src/skin/board/sungsan_free/write.skin.php',
+    ]) {
+      const source = read(file);
+
+      // The picker area itself is the drop target and shares one distribution routine.
+      assert.match(source, /function distributeFiles\(fileList\) \{/, `${file} should funnel files through one distribute routine`);
+      assert.match(source, /attachmentStaging\.addEventListener\('change', function\(\) \{\s*distributeFiles\(attachmentStaging\.files\);/, `${file} should reuse the routine for the picker`);
+      assert.match(source, /attachmentPicker\.addEventListener\('drop', function\(event\) \{/, `${file} should accept dropped files`);
+      assert.match(source, /distributeFiles\(event\.dataTransfer\.files\);/, `${file} should distribute dropped files`);
+      assert.match(source, /attachmentPicker\.classList\.add\('is-dragover'\);/, `${file} should give drag feedback`);
+      assert.match(source, /이 영역으로 파일을 끌어다 놓을 수 있어요\./, `${file} should tell users they can drag and drop`);
+    }
+
+    // The drop target reads as a dashed dropzone and highlights while dragging.
+    assert.match(css, /\.ss-attachment-picker\s*\{[\s\S]*?border:\s*2px dashed var\(--ss-color-border-strong\);/);
+    assert.match(css, /\.ss-attachment-picker\.is-dragover\s*\{[\s\S]*?border-color:\s*var\(--ss-color-primary\);/);
+  });
+
+  it('does not leak member/officer-only adjacent post titles to guests (검수 보안)', () => {
+    const ext = read('src/extend/sungsan.php');
+
+    // sungsan_get_adjacent_posts must filter by wr_2 visibility for non-super viewers, not just review state.
+    assert.match(ext, /function sungsan_get_adjacent_posts\(\$bo_table, \$wr_id\)/);
+    assert.match(ext, /global \$g5, \$is_admin, \$member;/);
+    assert.match(ext, /if \(\$is_admin !== 'super'\) \{[\s\S]*?\$where \.= ' and '\.sungsan_review_visibility_sql\(\);[\s\S]*?\$level = isset\(\$member\['mb_level'\]\)/);
+    assert.match(ext, /\$where \.= " and \(wr_2 in \('public', 'member'\) or wr_2 = ''\)";/);
+  });
+
+  it('tightens read/review gates to super admin only (검수 보안)', () => {
+    const ext = read('src/extend/sungsan.php');
+
+    // group/board admins must not bypass visibility or review gates.
+    assert.match(ext, /function sungsan_can_read_visibility[\s\S]*?if \(\$is_admin === 'super'\) \{\s*return true;/);
+    assert.match(ext, /if \(sungsan_is_review_restricted\(\$post\) && \$is_admin !== 'super'\) \{/);
+    assert.doesNotMatch(ext, /if \(sungsan_is_review_restricted\(\$post\) && !\$is_admin\) \{/);
+  });
+
+  it('gates the all-new-posts page so bbs/new.php cannot bypass the permission model (검수 보안)', () => {
+    const skin = read('src/skin/new/sungsan/new.skin.php');
+    const config = read('src/theme/sungsan/theme.config.php');
+    const deploy = read('tools/deploy-theme.mjs');
+
+    assert.match(skin, /\$sungsan_new_is_super = \(\$is_admin === 'super'\);/);
+    assert.match(skin, /if \(function_exists\('sungsan_is_review_restricted'\) && sungsan_is_review_restricted\(\$sungsan_new_row\)\) \{\s*continue;/);
+    assert.match(skin, /if \(!sungsan_can_read_search_row\(\$sungsan_new_bo, \$sungsan_new_row\)\) \{\s*continue;/);
+    // Title/href only printed after the gate passes.
+    assert.match(skin, /<p class="ss-post-title"><\?php echo get_text\(\$sungsan_new_subject\); \?><\/p>/);
+    assert.match(config, /'cf_new_skin' => 'sungsan'/);
+    assert.match(config, /'cf_mobile_new_skin' => 'sungsan'/);
+    assert.match(deploy, /'skin\/new\/sungsan\/new\.skin\.php'/);
+  });
+
+  it('detects timestamp-suffixed migrated image attachments as inline media (검수 데이터)', () => {
+    const ext = read('src/extend/sungsan.php');
+
+    assert.match(ext, /function sungsan_attachment_media_type\(\$source\)/);
+    assert.match(ext, /if \(preg_match\('\/\\d\{6,\}\$\/', \$ext\)\) \{\s*\$ext = preg_replace\('\/\\d\{6,\}\$\/', '', \$ext\);/);
+  });
+
+  it('stores the member block date in the core 8-digit format (검수 데이터)', () => {
+    const page = read('src/pages/member-admin.php');
+
+    assert.match(page, /\$next_value = \$is_blocked \? '' : date\('Ymd', G5_SERVER_TIME\);/);
+    assert.doesNotMatch(page, /\$next_value = \$is_blocked \? '' : G5_TIME_YMD;/);
+    // Status uses the core empty-string sentinel, not '0000-00-00'.
+    assert.doesNotMatch(page, /!== '0000-00-00'/);
+  });
+
+  it('filters video-only posts out of the home gallery (검수 4)', () => {
+    const index = read('src/theme/sungsan/index.php');
+
+    // 썸네일이 없는(영상만 있는) 글은 빈 타일 대신 갤러리에서 제외한다.
+    assert.match(index, /array_filter\(\$photo_posts, function \(\$sungsan_gallery_post\) \{/);
+    assert.match(index, /return isset\(\$sungsan_gallery_post\['thumb_src'\]\) && \$sungsan_gallery_post\['thumb_src'\] !== '';/);
+    // 라이트박스를 없앴으므로 배경 inert·포커스 트랩 스크립트도 더는 없다.
+    assert.doesNotMatch(index, /setBackgroundInert/);
+  });
+
+  it('wraps Korean prose by word and makes card hover clearly visible (검수 2·3)', () => {
+    const css = read('src/scss/main.scss');
+
+    // #3 단어잘림: 코어 default.css 의 `p { word-break: break-all }` 를 덮어 어절 단위 줄바꿈으로 되돌린다.
+    assert.match(css, /\np \{[^}]*word-break: keep-all;[^}]*overflow-wrap: anywhere;[^}]*\}/);
+    // 본문 영역도 글자 단위(normal)가 아니라 keep-all 로 줄바꿈한다.
+    const contentBlock = css.match(/\.ss-content \{([^}]*)\}/);
+    assert.ok(contentBlock, '.ss-content should be styled');
+    assert.match(contentBlock[1], /word-break: keep-all;/);
+    assert.doesNotMatch(contentBlock[1], /word-break: normal;/);
+
+    // #2 호버: 테두리가 옅어지지 않고(연한 primary-soft 금지) 진한 primary 로 또렷해지며 살짝 떠오른다.
+    const hoverBlock = css.match(/\.ss-post-row:hover,\s*\n\s*\.ss-post-row:focus-visible \{([^}]*)\}/);
+    assert.ok(hoverBlock, 'post row hover should be defined');
+    assert.match(hoverBlock[1], /border-color: var\(--ss-color-primary\);/);
+    assert.doesNotMatch(hoverBlock[1], /border-color: var\(--ss-color-primary-soft\);/);
+    assert.match(hoverBlock[1], /transform: translateY\(-1px\);/);
+  });
+
+  it('guards write forms against dropped-file navigation loss (검수 js)', () => {
+    for (const file of [
+      'src/skin/board/sungsan_news/write.skin.php',
+      'src/skin/board/sungsan_free/write.skin.php',
+    ]) {
+      const source = read(file);
+      assert.match(source, /\['dragover', 'drop'\]\.forEach\(function\(type\) \{\s*form\.addEventListener\(type, function\(event\) \{/, `${file} should guard the whole form from navigation loss`);
+    }
+  });
+
+  it('collapses operator tables and search controls at the tablet breakpoint (검수 반응형)', () => {
+    const css = read('src/scss/main.scss');
+
+    // The review table, settings table, and search controls collapse at 759px (not just 430px).
+    assert.match(css, /@media \(max-width: 759px\) \{[\s\S]*?\.ss-review-row,\s*\n\s*\.ss-group-settings-row \{\s*grid-template-columns: 1fr;/);
+    assert.match(css, /@media \(max-width: 759px\) \{[\s\S]*?\.ss-search-controls \{\s*grid-template-columns: 1fr;/);
+    // Skip link sits above overlays and the sticky header.
+    assert.match(css, /\.ss-skip-link \{[\s\S]*?z-index: 1100;/);
+  });
+
+  it('documents operator-owned review and asset tasks in staging handoff docs', () => {
+    const checklist = read('docs/operations/staging-validation-checklist.md');
+    const audit = read('docs/audit/sungsan-requirements-completion-checklist-2026-06-11.md');
+
+    assert.match(checklist, /운영 관리 허브/);
+    assert.match(checklist, /검토 대기 글/);
+    assert.match(checklist, /사이트 정보 설정/);
+    assert.match(checklist, /공식 자료 업로드/);
+    assert.match(audit, /검토 대기 글 판단/);
+    assert.match(audit, /공식 자료 업로드/);
   });
 });

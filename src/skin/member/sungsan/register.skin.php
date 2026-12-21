@@ -1,109 +1,68 @@
 <?php
-if (!defined('_GNUBOARD_')) exit; // 개별 페이지 접근 불가
+if (!defined('_GNUBOARD_')) {
+    exit;
+}
 
-// add_stylesheet('css 구문', 출력순서); 숫자가 작을 수록 먼저 출력됨
 add_stylesheet('<link rel="stylesheet" href="'.$member_skin_url.'/style.css">', 0);
 
-$sungsan_register_cancel_url = G5_URL;
-$sungsan_register_stipulation = isset($config['cf_stipulation']) ? $config['cf_stipulation'] : '';
-$sungsan_register_cert_enabled = !empty($config['cf_cert_use']);
+$sungsan_register_home_url = G5_URL;
+$sungsan_register_login_url = G5_BBS_URL.'/login.php';
+$sungsan_register_password_lost_url = G5_BBS_URL.'/password_lost.php';
+$sungsan_register_contact = function_exists('sungsan_get_footer_contact') ? sungsan_get_footer_contact() : array(
+    'address' => '',
+    'phone' => '사무국 연락처',
+    'phone_href' => '',
+    'email' => '',
+);
+$sungsan_register_phone = isset($sungsan_register_contact['phone']) ? $sungsan_register_contact['phone'] : '';
+$sungsan_register_phone_href = isset($sungsan_register_contact['phone_href']) ? $sungsan_register_contact['phone_href'] : '';
+$sungsan_register_email = isset($sungsan_register_contact['email']) ? $sungsan_register_contact['email'] : '';
 ?>
 
-<!-- 회원가입약관 동의 시작 { -->
-<div class="register">
+<div class="register ss-register-closed">
+    <section class="ss-register-closed-card" aria-labelledby="ss-register-title">
+        <p class="ss-register-eyebrow">회원 가입 안내</p>
+        <h1 id="ss-register-title">가입은 사무국 등록으로 진행됩니다</h1>
+        <p class="ss-register-lead">성산회 홈페이지는 운영자가 회원 정보를 확인한 뒤 계정을 등록하는 방식으로 운영합니다. 직접 회원가입은 열어두지 않습니다.</p>
 
-    <form  name="fregister" id="fregister" action="<?php echo get_text($register_action_url); ?>" onsubmit="return fregister_submit(this);" method="POST" autocomplete="off">
+        <ol class="ss-register-steps" aria-label="가입 절차">
+            <li>
+                <strong>1. 사무국에 가입 요청</strong>
+                <span>성함과 연락처를 사무국에 전달해 주세요.</span>
+            </li>
+            <li>
+                <strong>2. 운영자 계정 등록</strong>
+                <span>운영자가 회원 계정을 만들고 초기 안내를 전달합니다.</span>
+            </li>
+            <li>
+                <strong>3. 비밀번호 재설정</strong>
+                <span>등록 후 본인이 비밀번호 찾기에서 비밀번호를 변경합니다.</span>
+            </li>
+        </ol>
 
-    <h1>회원가입 약관 동의</h1>
-    <p><i class="fa fa-check-circle" aria-hidden="true"></i> 회원가입약관 및 개인정보 수집 및 이용의 내용에 동의하셔야 회원가입 하실 수 있습니다.</p>
-    
-    <?php
-    // 소셜로그인 사용시 소셜로그인 버튼
-    @include_once(get_social_skin_path().'/social_register.skin.php');
-    ?>
-    <section id="fregister_term">
-        <h2>(필수) 회원가입약관</h2>
-        <textarea readonly><?php echo get_text($sungsan_register_stipulation); ?></textarea>
-        <fieldset class="fregister_agree">
-            <input type="checkbox" name="agree" value="1" id="agree11" class="selec_chk">
-            <label for="agree11"><span></span>회원가입약관의 내용에 동의합니다.</label>
-        </fieldset>
-    </section>
-
-    <section id="fregister_private" class="fregister_terms">
-        <h2>(필수) 개인정보 수집 및 이용</h2>
-        <div>
-            <table>
-                <caption>개인정보 수집 및 이용</caption>
-                <thead>
-                <tr>
-                    <th scope="col">목적</th>
-                    <th scope="col">항목</th>
-                    <th scope="col">보유기간</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr>
-                    <td>이용자 식별 및 본인여부 확인</td>
-                    <td>아이디, 이름, 비밀번호<?php echo ($sungsan_register_cert_enabled) ? ", 생년월일, 휴대폰 번호(본인인증 할 때만, 아이핀 제외), 암호화된 개인식별부호(CI)" : ""; ?></td>
-                    <td>회원 탈퇴 시까지</td>
-                </tr>
-                <tr>
-                    <td>회원 관리와 회 운영 안내,<br>문의 대응을 위한 이용자 식별</td>
-                    <td>연락처 (이메일, 휴대전화번호)</td>
-                    <td>회원 탈퇴 시까지</td>
-                </tr>
-                </tbody>
-            </table>
+        <div class="ss-register-contact" aria-label="가입 문의">
+            <strong>가입 문의</strong>
+            <?php if ($sungsan_register_phone !== '') { ?>
+                <p>
+                    전화:
+                    <?php if ($sungsan_register_phone_href !== '') { ?>
+                        <a href="<?php echo sungsan_esc_href($sungsan_register_phone_href); ?>"><?php echo get_text($sungsan_register_phone); ?></a>
+                    <?php } else { ?>
+                        <?php echo get_text($sungsan_register_phone); ?>
+                    <?php } ?>
+                </p>
+            <?php } ?>
+            <?php if ($sungsan_register_email !== '') { ?>
+                <p>이메일: <a href="mailto:<?php echo get_text($sungsan_register_email); ?>"><?php echo get_text($sungsan_register_email); ?></a></p>
+            <?php } else { ?>
+                <p>사무국 연락처로 요청해 주세요.</p>
+            <?php } ?>
         </div>
 
-        <fieldset class="fregister_agree">
-            <input type="checkbox" name="agree2" value="1" id="agree21" class="selec_chk">
-            <label for="agree21"><span></span>개인정보 수집 및 이용의 내용에 동의합니다.</label>
-       </fieldset>
+        <div class="btn_confirm ss-register-actions">
+            <a class="ss-button" href="<?php echo sungsan_esc_href($sungsan_register_login_url); ?>">로그인</a>
+            <a class="ss-button secondary" href="<?php echo sungsan_esc_href($sungsan_register_password_lost_url); ?>">아이디/비밀번호 찾기</a>
+            <a class="btn_close" href="<?php echo sungsan_esc_href($sungsan_register_home_url); ?>">홈으로 돌아가기</a>
+        </div>
     </section>
-	
-	<div id="fregister_chkall" class="chk_all fregister_agree">
-        <input type="checkbox" name="chk_all" id="chk_all" class="selec_chk">
-        <label for="chk_all"><span></span>회원가입 약관에 모두 동의합니다</label>
-    </div>
-	    
-    <div class="btn_confirm">
-        <a href="<?php echo get_text($sungsan_register_cancel_url); ?>" class="btn_close">취소</a>
-        <button type="submit" class="btn_submit">회원가입</button>
-    </div>
-
-    </form>
-
-    <script>
-    function fregister_submit(f)
-    {
-        if (!f.agree.checked) {
-            alert("회원가입약관의 내용에 동의하셔야 회원가입 하실 수 있습니다.");
-            f.agree.focus();
-            return false;
-        }
-
-        if (!f.agree2.checked) {
-            alert("개인정보 수집 및 이용의 내용에 동의하셔야 회원가입 하실 수 있습니다.");
-            f.agree2.focus();
-            return false;
-        }
-
-        return true;
-    }
-    
-    jQuery(function($){
-        // 모두선택
-        $("input[name=chk_all]").click(function() {
-            if ($(this).prop('checked')) {
-                $("input[name^=agree]").prop('checked', true);
-            } else {
-                $("input[name^=agree]").prop("checked", false);
-            }
-        });
-    });
-
-    </script>
 </div>
-<!-- } 회원가입 약관 동의 끝 -->

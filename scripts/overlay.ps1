@@ -49,6 +49,7 @@ $copyPairs = @(
     @{ From = "skin\board"; To = "mobile\skin\board" },
     @{ From = "skin\member"; To = "mobile\skin\member" },
     @{ From = "skin\latest"; To = "mobile\skin\latest" },
+    @{ From = "skin\search"; To = "mobile\skin\search" },
     @{ From = "extend"; To = "extend" },
     @{ From = "pages"; To = "sungsan" }
 )
@@ -59,6 +60,31 @@ foreach ($pair in $copyPairs) {
 
     if (Test-Path $from) {
         Copy-OverlayTree -From $from -To $to
+    }
+}
+
+$rootFiles = @(
+    ".htaccess"
+)
+
+foreach ($rootFile in $rootFiles) {
+    $from = Join-Path $sourcePath $rootFile
+    $to = Join-Path $targetPath $rootFile
+
+    if (Test-Path -LiteralPath $from) {
+        Copy-Item -LiteralPath $from -Destination $to -Force
+    }
+}
+
+$staleThemeEntryPoints = @(
+    "theme\sungsan\head.sub.php",
+    "theme\sungsan\tail.sub.php"
+)
+
+foreach ($staleThemeEntryPoint in $staleThemeEntryPoints) {
+    $stalePath = Join-Path $targetPath $staleThemeEntryPoint
+    if (Test-Path -LiteralPath $stalePath) {
+        Remove-Item -LiteralPath $stalePath -Force
     }
 }
 

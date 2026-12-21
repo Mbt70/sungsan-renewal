@@ -7,8 +7,10 @@ www/
 dist/
 .build/
 release/
+output/
 
 data/
+migration-data/
 db/
 backups/
 *.sql
@@ -31,6 +33,8 @@ secrets/
 deploy.env
 cafe24*.env
 sftp*.json
+sungsan-smtp.config.php
+!docs/operations/sungsan-smtp.config.sample.php
 
 .DS_Store
 Thumbs.db
@@ -39,3 +43,16 @@ Thumbs.db
 .superpowers/
 .worktrees/
 worktrees/
+
+# Local previews, reproduced legacy content, and operator-only diagnostics
+/.claude/
+/debug.log
+/preview/
+/src/old/
+/src/old-assets/
+/docs/audit/sungsan-*.md
+/docs/성산회-홈페이지-개선-소개.html
+/tools/inspect-server.mjs
+/tools/web-diag-member.mjs
+/tools/fix-staging-data.mjs
+/tools/cutover-db.mjs

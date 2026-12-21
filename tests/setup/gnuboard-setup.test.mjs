@@ -29,7 +29,7 @@ describe('sungsan gnuboard setup config', () => {
     const news = SUNGSAN_BOARD_CONFIGS.find((board) => board.bo_table === 'news');
     const free = SUNGSAN_BOARD_CONFIGS.find((board) => board.bo_table === 'free');
 
-    assert.equal(news.bo_subject, '소식');
+    assert.equal(news.bo_subject, '공지');
     assert.equal(news.bo_skin, 'sungsan_news');
     assert.equal(news.bo_use_category, 1);
     assert.equal(news.bo_category_list, '공지|행사|자료|규정|활동소식');
@@ -52,7 +52,7 @@ describe('sungsan gnuboard setup config', () => {
     assert.equal(free.bo_subject, '자유게시판');
     assert.equal(free.bo_skin, 'sungsan_free');
     assert.equal(free.bo_list_level, 1);
-    assert.equal(free.bo_read_level, 2);
+    assert.equal(free.bo_read_level, 1);
     assert.equal(free.bo_write_level, 2);
     assert.equal(free.bo_comment_level, 2);
     assert.equal(free.bo_upload_size, 20971520);

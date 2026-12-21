@@ -17,11 +17,12 @@
 - Node.js 24 이상
 - Docker Desktop
 - Cafe24 SFTP/DB/관리자 접근 권한
-- GitHub private repository
+- GitHub 저장소 및 협업자 접근 권한
 
 ## 로컬 시작
 ```powershell
 Copy-Item .env.example .env
+npm ci
 npm run build:css
 powershell -ExecutionPolicy Bypass -File scripts/bootstrap-gnuboard.ps1
 docker compose up -d
@@ -29,7 +30,7 @@ docker compose up -d
 
 브라우저에서 `http://localhost:8080`을 열고 그누보드 설치 화면을 진행합니다.
 
-현재 Node 빌드는 외부 npm 패키지를 쓰지 않으므로 `npm install`은 필수 단계가 아닙니다.
+배포 및 브라우저 검수 도구를 사용하려면 `npm ci`로 잠긴 의존성을 설치합니다.
 
 로컬 DB 기본값은 `.env.example`을 기준으로 합니다. 실제 운영 비밀번호는 `.env`에만 두고 Git에 올리지 않습니다.
 
@@ -86,6 +87,26 @@ docker compose up -d
 - Cafe24 스테이징에 배포한 뒤 `docs/operations/staging-validation-checklist.md`의 모든 항목에 담당자, 검수일, 증거를 기록합니다.
 
 ## 배포 산출물
+
+### GitHub에서 자동 배포
+
+팀원은 작업 브랜치에서 수정하고 `main`으로 Pull Request를 열어 검토를 요청합니다. GitHub Actions의 `verify`가 테스트 및 CSS 빌드를 통과하면 검토 후 `main`에 병합할 수 있습니다.
+
+자동 배포는 `main`의 검증된 커밋을 스테이징 (`https://iesungsan.or.kr/staging/`)에 먼저 적용하고 공개 페이지 검수를 통과하면 운영 (`https://iesungsan.or.kr/`)에도 적용합니다. `cafe24` GitHub Environment에는 `main`에서만 사용할 수 있도록 제한한 SFTP 자격증명과 검증된 SSH 호스트 키 지문을 등록합니다.
+
+`tools/deploy-sftp.mjs`는 테마, 스킨, 확장 및 커스텀 페이지의 변경 파일만 배포하고 변경 전 서버 파일을 웹 루트 외부에 백업합니다. 데이터베이스, 회원 및 게시글 첨부, 서버 설정, 옛 홈페이지 아카이브는 기존 운영 절차로 관리합니다. 배포 단계에서 업로드 또는 사이트 검수가 실패하면 적용된 파일을 복원합니다.
+
+운영자가 로컬에서 변경 예정 파일 수를 확인하려면 `.env.local.env`와 확인된 `CAFE24_HOST_KEY_SHA256` 환경값을 준비하고 다음 명령을 실행합니다.
+
+```powershell
+node tools/deploy-sftp.mjs staging --check
+node tools/deploy-sftp.mjs production --check
+```
+
+자동 배포 기록 및 재실행은 GitHub Actions의 `Verify` 워크플로에서 확인할 수 있습니다.
+
+### 수동 배포 ZIP
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 Get-FileHash -Algorithm SHA256 .\release\sungsan-site-*.zip

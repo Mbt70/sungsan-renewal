@@ -59,4 +59,15 @@ describe('legacy member transform', () => {
     assert.match(sql, /ON DUPLICATE KEY UPDATE/);
     assert.doesNotMatch(sql, /legacy-hash-should-not-move/);
   });
+
+  it('never overwrites an existing account password or level on duplicate id', () => {
+    const sql = buildMemberInsertSql(mapLegacyMemberRow(legacyMember), { tablePrefix: 'g5_' });
+    const updateClause = sql.slice(sql.indexOf('ON DUPLICATE KEY UPDATE'));
+
+    assert.doesNotMatch(updateClause, /`mb_password` = VALUES/);
+    assert.doesNotMatch(updateClause, /`mb_level` = VALUES/);
+    // Profile fields are still refreshed from the legacy data.
+    assert.match(updateClause, /`mb_name` = VALUES\(`mb_name`\)/);
+    assert.match(updateClause, /`mb_email` = VALUES\(`mb_email`\)/);
+  });
 });

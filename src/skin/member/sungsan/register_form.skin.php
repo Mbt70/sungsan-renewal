@@ -7,6 +7,10 @@ add_javascript('<script src="'.G5_JS_URL.'/jquery.register_form.js"></script>', 
 if ($config['cf_cert_use'] && ($config['cf_cert_simple'] || $config['cf_cert_ipin'] || $config['cf_cert_hp']))
     add_javascript('<script src="'.G5_JS_URL.'/certify.js?v='.G5_JS_VER.'"></script>', 0);
 
+if ($w == '') {
+    alert('회원 가입은 사무국을 통해 등록됩니다. 가입이 필요하면 사무국에 문의해 주세요.', G5_URL);
+}
+
 $sungsan_member_raw = function ($field, $default = '') use ($member) {
     return isset($member[$field]) ? $member[$field] : $default;
 };
@@ -25,6 +29,7 @@ $sungsan_thirdparty_date_attr = $sungsan_member_datetime_attr('mb_thirdparty_dat
 $sungsan_member_certify = $sungsan_member_raw('mb_certify');
 $sungsan_member_adult = (int) $sungsan_member_raw('mb_adult', 0);
 $sungsan_cancel_url = $w == 'u' ? G5_URL.'/sungsan/mypage.php' : G5_URL;
+$sungsan_register_requires_captcha = $w === '';
 $sungsan_submit_label = $w == '' ? '가입 신청' : '저장';
 $sungsan_form_title = $w == 'u' ? '내 정보 수정' : '가입 정보 입력';
 ?>
@@ -291,6 +296,7 @@ $sungsan_form_title = $w == 'u' ? '내 정보 수정' : '가입 정보 입력';
 		</div>
 		<?php } ?>
 
+		<?php if ($sungsan_register_requires_captcha) { ?>
 		<div class="tbl_frm01 tbl_wrap register_form_inner">
 			<h2>자동등록방지</h2>
 			<ul>
@@ -300,6 +306,7 @@ $sungsan_form_title = $w == 'u' ? '내 정보 수정' : '가입 정보 입력';
 				</li>
 			</ul>
 		</div>
+		<?php } ?>
 	</div>
 	<div class="btn_confirm">
 	    <a href="<?php echo get_text($sungsan_cancel_url); ?>" class="btn_close">취소</a>
@@ -509,7 +516,7 @@ function fregisterform_submit(f)
         }
     }
 
-    <?php echo chk_captcha_js();  ?>
+    <?php if ($sungsan_register_requires_captcha) { echo chk_captcha_js(); } ?>
 
     document.getElementById("btn_submit").disabled = "disabled";
 
