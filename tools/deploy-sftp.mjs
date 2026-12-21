@@ -130,6 +130,7 @@ async function deploy() {
   if (!config.isFile()) throw new Error('GnuBoard installation was not found.');
 
   const files = (await Promise.all(mappings.map(([source, destination]) => listFiles(source, destination)))).flat();
+  files.push({ relative: 'head.sub.php', content: await readFile('src/head.sub.php') });
   files.push(...staleFiles.map((relative) => ({ relative, content: null })));
   const changes = [];
   for (const file of files) {

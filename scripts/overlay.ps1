@@ -64,7 +64,8 @@ foreach ($pair in $copyPairs) {
 }
 
 $rootFiles = @(
-    ".htaccess"
+    ".htaccess",
+    "head.sub.php"
 )
 
 foreach ($rootFile in $rootFiles) {

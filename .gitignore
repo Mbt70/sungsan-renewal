@@ -51,6 +51,7 @@ worktrees/
 /src/old/
 /src/old-assets/
 /docs/audit/sungsan-*.md
+!/docs/audit/sungsan-requirements-completion-checklist-2026-06-11.md
 /docs/성산회-홈페이지-개선-소개.html
 /tools/inspect-server.mjs
 /tools/web-diag-member.mjs

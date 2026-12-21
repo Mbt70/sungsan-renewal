@@ -484,13 +484,15 @@ describe('sungsan theme static contract', () => {
   });
 
   it('keeps viewport meta available for responsive layouts on every route', () => {
-    const headSub = read('www/head.sub.php');
+    const headSub = read('src/head.sub.php');
+    const overlay = read('scripts/overlay.ps1');
 
     assert.match(
       headSub,
       /<meta name="viewport" id="meta_viewport" content="width=device-width,initial-scale=1\.0,minimum-scale=0,maximum-scale=10">/,
     );
     assert.doesNotMatch(headSub, /if \(G5_IS_MOBILE\) \{\s*echo '<meta name="viewport"/);
+    assert.match(overlay, /\$rootFiles = @\([\s\S]*?"head\.sub\.php"/);
   });
 
   it('preserves and escapes the header search term in the overlay', () => {
