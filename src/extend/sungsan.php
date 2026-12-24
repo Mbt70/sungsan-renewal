@@ -315,7 +315,7 @@ function sungsan_get_footer_contact()
         'address' => '',
         'phone' => '',
         'phone_href' => '',
-        'email' => 'webmaster@iesungsan.or.kr',
+        'email' => 'seongsanhoe@naver.com',
     );
 
     if (defined('G5_DATA_PATH')) {
